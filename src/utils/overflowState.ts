@@ -13,6 +13,25 @@ function withOverflowFontSizes(base: LiveState, overflow?: LiveState['overflow']
   };
 }
 
+function applyOverflowStageLayout(
+  baseParticipants: LiveState['participants'],
+  overflow: LiveState['overflow']
+): LiveState['participants'] {
+  if (!overflow) return baseParticipants;
+  return {
+    ...(baseParticipants ?? {}),
+    layout: overflow.layout ?? baseParticipants?.layout ?? 'full',
+    liveParticipantIds: baseParticipants?.liveParticipantIds ?? [],
+    fullCropSides: overflow.fullCropSides ?? baseParticipants?.fullCropSides,
+    studioBackground: overflow.studioBackground ?? baseParticipants?.studioBackground,
+    studioPresentationBox:
+      overflow.studioPresentationBox ?? baseParticipants?.studioPresentationBox,
+    studioParticipantBox:
+      overflow.studioParticipantBox ?? baseParticipants?.studioParticipantBox,
+    studioElements: overflow.studioElements ?? baseParticipants?.studioElements
+  };
+}
+
 /**
  * Builds the effective LiveState for the Overflow Room screen:
  * - `feedSource === 'remote'`: Shows live remote participant (or slides only if none is live).
@@ -27,23 +46,31 @@ export function buildOverflowLiveState(liveState: LiveState | null): LiveState |
   const hasLiveRemoteParticipant = (baseParticipants?.liveParticipantIds?.length ?? 0) > 0;
 
   if (source === 'remote' || (source === 'auto' && hasLiveRemoteParticipant)) {
-    return withOverflowFontSizes(liveState, liveState.overflow);
+    const participants = applyOverflowStageLayout(baseParticipants, liveState.overflow);
+    return withOverflowFontSizes(
+      participants === baseParticipants ? liveState : { ...liveState, participants },
+      liveState.overflow
+    );
   }
 
   if (!liveState.overflow?.enabled) {
-    if (source === 'camera' && hasLiveRemoteParticipant && baseParticipants) {
+    const participants = applyOverflowStageLayout(baseParticipants, liveState.overflow);
+    if (source === 'camera' && hasLiveRemoteParticipant && participants) {
       return withOverflowFontSizes(
         {
           ...liveState,
           participants: {
-            ...baseParticipants,
+            ...participants,
             liveParticipantIds: []
           }
         },
         liveState.overflow
       );
     }
-    return withOverflowFontSizes(liveState, liveState.overflow);
+    return withOverflowFontSizes(
+      participants === baseParticipants ? liveState : { ...liveState, participants },
+      liveState.overflow
+    );
   }
 
   const syntheticCam: RemoteParticipant = {
@@ -63,16 +90,10 @@ export function buildOverflowLiveState(liveState: LiveState | null): LiveState |
       ...liveState,
       participantList: [...(liveState.participantList ?? []), syntheticCam],
       participants: {
-        layout: baseParticipants?.layout ?? liveState.overflow.layout,
+        ...applyOverflowStageLayout(baseParticipants, liveState.overflow),
+        layout: liveState.overflow.layout ?? baseParticipants?.layout ?? 'full',
         liveParticipantIds: [MAIN_ROOM_CAMERA_ID],
-        fullCropSides: baseParticipants?.fullCropSides ?? liveState.overflow.fullCropSides,
-        showNameplate: false,
-        studioBackground: baseParticipants?.studioBackground ?? liveState.overflow.studioBackground,
-        studioPresentationBox:
-          baseParticipants?.studioPresentationBox ?? liveState.overflow.studioPresentationBox,
-        studioParticipantBox:
-          baseParticipants?.studioParticipantBox ?? liveState.overflow.studioParticipantBox,
-        studioElements: baseParticipants?.studioElements ?? liveState.overflow.studioElements
+        showNameplate: false
       }
     },
     liveState.overflow
