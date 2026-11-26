@@ -97,45 +97,76 @@ export const CanvasThreeDModel: React.FC<CanvasThreeDModelProps> = ({
     observer?.observe(host);
 
     const loader = new GLTFLoader();
-    loader.load(
-      modelSrc,
-      (gltf) => {
-        if (disposed) return;
-        const root = gltf.scene;
+    const handleLoadedGltf = (gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }) => {
+      if (disposed) return;
+      const root = gltf.scene;
 
-        // Center and normalize model scale so it fits cleanly in ~2.1 world units
-        const box = new THREE.Box3().setFromObject(root);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
+      // Center and normalize model scale so it fits cleanly in ~2.1 world units
+      const box = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
 
-        const maxDim = Math.max(size.x, size.y, size.z, 0.0001);
-        const normScale = 2.1 / maxDim;
-        root.position.set(-center.x * normScale, -center.y * normScale, -center.z * normScale);
-        root.scale.set(
-          normScale * (flipX ? -1 : 1),
-          normScale * (flipY ? -1 : 1),
-          normScale
-        );
+      const maxDim = Math.max(size.x, size.y, size.z, 0.0001);
+      const normScale = 2.1 / maxDim;
+      root.position.set(-center.x * normScale, -center.y * normScale, -center.z * normScale);
+      root.scale.set(
+        normScale * (flipX ? -1 : 1),
+        normScale * (flipY ? -1 : 1),
+        normScale
+      );
 
-        loadedRoot = root;
-        pivot.add(root);
+      loadedRoot = root;
+      pivot.add(root);
 
-        if (gltf.animations && gltf.animations.length > 0) {
-          mixer = new THREE.AnimationMixer(root);
-          for (const clip of gltf.animations) {
-            mixer.clipAction(clip).play();
-          }
+      if (gltf.animations && gltf.animations.length > 0) {
+        mixer = new THREE.AnimationMixer(root);
+        for (const clip of gltf.animations) {
+          mixer.clipAction(clip).play();
         }
-      },
-      undefined,
-      (err) => {
-        if (disposed) return;
-        console.warn('[CanvasThreeDModel] Failed to load .glb model:', modelSrc, err);
-        setFallbackMessage('Failed to load 3D model');
       }
-    );
+    };
+
+    const handleLoadError = (err: unknown) => {
+      if (disposed) return;
+      console.warn('[CanvasThreeDModel] Failed to load .glb model:', modelSrc, err);
+      setFallbackMessage('Failed to load 3D model');
+    };
+
+    const isRemoteHttp =
+      /^https?:\/\//i.test(modelSrc) &&
+      !/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::|\/|$)/i.test(modelSrc);
+
+    if (isRemoteHttp && typeof window !== 'undefined' && window.presenterAPI?.fetchCloudUrl) {
+      window.presenterAPI
+        .fetchCloudUrl({ url: modelSrc, timeoutMs: 30_000 })
+        .then((res) => {
+          if (disposed) return;
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status} ${res.statusText}`);
+          }
+          const copy = res.data.slice().buffer;
+          loader.parse(copy, '', handleLoadedGltf, handleLoadError);
+        })
+        .catch(handleLoadError);
+    } else {
+      loader.load(
+        modelSrc,
+        handleLoadedGltf,
+        undefined,
+        (err) => {
+          if (disposed) return;
+          if (modelSrc.startsWith('uecfi-media://local/')) {
+            const fileName = modelSrc.slice('uecfi-media://local/'.length);
+            const fallbackUrl = `http://127.0.0.1:4850/media/${encodeURIComponent(fileName)}`;
+            loader.load(fallbackUrl, handleLoadedGltf, undefined, handleLoadError);
+            return;
+          }
+          handleLoadError(err);
+        }
+      );
+    }
 
     const startMs = performance.now();
     let prevMs = startMs;

@@ -1026,15 +1026,15 @@ app.whenReady().then(async () => {
         }
       }
 
-      const webStream = Readable.toWeb(fs.createReadStream(targetPath)) as ReadableStream;
-      return new Response(webStream, {
-        status: 200,
-        headers: {
-          'Content-Type': contentType,
-          'Content-Length': String(stat.size),
-          'Accept-Ranges': 'bytes',
-          'Access-Control-Allow-Origin': '*'
-        }
+      const res = await net.fetch(pathToFileURL(targetPath).toString());
+      const headers = new Headers(res.headers);
+      headers.set('Content-Type', contentType);
+      headers.set('Accept-Ranges', 'bytes');
+      headers.set('Access-Control-Allow-Origin', '*');
+      return new Response(res.body, {
+        status: res.status,
+        statusText: res.statusText,
+        headers
       });
     } catch {
       return new Response('Bad Request', { status: 400 });

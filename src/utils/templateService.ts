@@ -370,7 +370,9 @@ export async function downloadTemplateAssetsAndRewrite(
 ): Promise<CommunityTemplateSlide> {
   if (!window.presenterAPI?.saveMediaFile) return slide;
   const serialized = JSON.stringify(slide);
-  const matches = serialized.matchAll(/\/api\/templates\/assets\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9._-]+)/g);
+  const matches = serialized.matchAll(
+    /(?:https?:\/\/[^"'\s)\\]+)?\/api\/templates\/assets\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9._-]+)/g
+  );
   const paths = new Map<string, string>();
   for (const m of matches) {
     if (m[0] && m[2] && m[2] !== '.' && m[2] !== '..') paths.set(m[0], m[2]);
@@ -381,7 +383,8 @@ export async function downloadTemplateAssetsAndRewrite(
   const replacements = new Map<string, string>();
   for (const [assetPath, fileName] of paths.entries()) {
     try {
-      const res = await fetchWithTimeout(`${base}${assetPath}`, undefined, 20_000);
+      const fetchUrl = /^https?:\/\//i.test(assetPath) ? assetPath : `${base}${assetPath}`;
+      const res = await fetchWithTimeout(fetchUrl, undefined, 20_000);
       if (!res.ok) continue;
       const bytes = new Uint8Array(await res.arrayBuffer());
       const saved = await window.presenterAPI.saveMediaFile(fileName, bytes);
