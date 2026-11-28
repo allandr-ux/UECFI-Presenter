@@ -765,6 +765,8 @@ app.whenReady().then(async () => {
       "connect-src 'self'",
       'wss: ws:',
       'https:',
+      'data:',
+      'blob:',
       'uecfi-media:',
       'http://127.0.0.1:*',
       'https://generativelanguage.googleapis.com',

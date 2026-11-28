@@ -20,11 +20,13 @@ const { WebSocketServer, WebSocket } = require('ws');
 const path = require('path');
 const cors = require('cors');
 const { createTemplatesRouter } = require('./templatesRouter');
+const { createLibraryRouter } = require('./libraryRouter');
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(createTemplatesRouter());
+app.use(createLibraryRouter());
 
 // Serve the responsive Remote Guest Web Portal from public/
 app.use(

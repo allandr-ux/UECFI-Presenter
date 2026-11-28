@@ -6181,6 +6181,7 @@ export const OperatorConsole: React.FC = () => {
 
       <SlideBuilderModal
         open={logoBuilderOpen}
+        singleSlideOnly
         signalingRelayUrl={participantSettings.signalingRelayUrl}
         initialItem={
           logoSlide ?? {

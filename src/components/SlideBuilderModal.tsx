@@ -111,6 +111,7 @@ import { CanvasThreeDModel } from './CanvasThreeDModel';
 import { CanvasThreeDObject, DEFAULT_THREE_D_CONFIG } from './CanvasThreeDObject';
 import {
   createTemplateId,
+  dataUrlToBlob,
   downloadTemplateAssetsAndRewrite,
   fetchApprovedTemplates,
   generateSlideThumbnailDataUrl,
@@ -127,6 +128,7 @@ interface SlideBuilderModalProps {
   open: boolean;
   initialItem: ProgramItem | null;
   signalingRelayUrl?: string;
+  singleSlideOnly?: boolean;
   onClose: () => void;
   onSave: (item: ProgramItem) => void;
   studioMode?: {
@@ -198,6 +200,10 @@ function blockToCanvasElements(block: SlideBlock): CanvasElement[] {
   if (block.canvasElements && block.canvasElements.length > 0) {
     return block.canvasElements.map((el) => ({ ...el }));
   }
+  const joinedLines = (block.lines ?? []).join('\n').trim();
+  if (!joinedLines) {
+    return [];
+  }
   return [
     {
       id: `el-${Date.now()}-converted`,
@@ -207,7 +213,7 @@ function blockToCanvasElements(block: SlideBlock): CanvasElement[] {
       width: 80,
       height: 44,
       zIndex: 1,
-      text: block.lines.join('\n') || 'Slide Text',
+      text: joinedLines,
       fontSize: 64,
       fontWeight: '700',
       color: '#ffffff',
@@ -220,6 +226,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
   open,
   initialItem,
   signalingRelayUrl,
+  singleSlideOnly = false,
   onClose,
   onSave,
   studioMode
@@ -263,6 +270,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
   });
   const [stageHeight, setStageHeight] = useState(400);
   const [justSaved, setJustSaved] = useState(false);
+  const lastSavedSnapshotRef = useRef<string>('');
   const [resizingElId, setResizingElId] = useState<string | null>(null);
   const [hoveredElId, setHoveredElId] = useState<string | null>(null);
   const suppressNextMainClickRef = useRef(false);
@@ -300,6 +308,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
     | 'effects'
     | 'fonts'
     | 'animate'
+    | '3d'
     | null
   >(null);
   const [communityTemplates, setCommunityTemplates] = useState<CommunityTemplate[]>([]);
@@ -324,6 +333,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
     }
   });
   const [submitBusy, setSubmitBusy] = useState(false);
+  const [applyingTemplateId, setApplyingTemplateId] = useState<string | null>(null);
   const [capturingThumbnail, setCapturingThumbnail] = useState(false);
   const [submitFeedback, setSubmitFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -364,7 +374,6 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
     | 'effects'
     | 'animate'
     | 'shape'
-    | '3d'
     | 'lineStyle'
     | 'lineStartCap'
     | 'lineEndCap'
@@ -465,7 +474,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
     const wasOpen = wasOpenRef.current;
     wasOpenRef.current = open;
     if (!open) return;
-    if (studioMode && wasOpen) return;
+    if (wasOpen) return;
     draftIdRef.current = initialItem?.id ?? `slide-${Date.now()}`;
     setJustSaved(false);
     setSelectedStudioBox(null);
@@ -481,13 +490,22 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
       };
       setTitle('Studio Layout');
       setThemeBackground(bg);
-      setPresBox(cfg.studioPresentationBox ?? DEFAULT_PRESENTATION_BOX);
-      setPartBox(cfg.studioParticipantBox ?? DEFAULT_PARTICIPANT_BOX);
+      const nextPresBox = cfg.studioPresentationBox ?? DEFAULT_PRESENTATION_BOX;
+      const nextPartBox = cfg.studioParticipantBox ?? DEFAULT_PARTICIPANT_BOX;
+      setPresBox(nextPresBox);
+      setPartBox(nextPartBox);
       setSlides([studioSlide]);
       setActiveSlideIdx(0);
       setSelectedElIds([]);
       setHistory([{ slides: JSON.parse(JSON.stringify([studioSlide])) as SlideBlock[], themeBackground: bg }]);
       setHistoryIdx(0);
+      lastSavedSnapshotRef.current = JSON.stringify({
+        title: 'Studio Layout',
+        themeBackground: bg,
+        slides: [studioSlide],
+        presBox: nextPresBox,
+        partBox: nextPartBox
+      });
       return;
     }
     if (initialItem) {
@@ -496,27 +514,45 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
         ...b,
         canvasElements: blockToCanvasElements(b)
       }));
-      const initSlides = converted.length > 0 ? converted : [createDefaultSlideBlock(0)];
+      const initSlides =
+        converted.length > 0
+          ? singleSlideOnly
+            ? [converted[0]]
+            : converted
+          : [createBlankSlideBlock(0, bg)];
       setTitle(initialItem.title);
       setThemeBackground(bg);
       setSlides(initSlides);
       setActiveSlideIdx(0);
-      const firstEls = initSlides[0]?.canvasElements ?? [];
-      const firstId = firstEls[0]?.id ?? null;
-      setSelectedElIds(firstId ? expandWithGroupIds([firstId], firstEls) : []);
+      setSelectedElIds([]);
+      setBackgroundSelected(false);
       setHistory([{ slides: JSON.parse(JSON.stringify(initSlides)) as SlideBlock[], themeBackground: bg }]);
       setHistoryIdx(0);
+      lastSavedSnapshotRef.current = JSON.stringify({
+        title: initialItem.title,
+        themeBackground: bg,
+        slides: initSlides,
+        presBox,
+        partBox
+      });
     } else {
-      const first = createDefaultSlideBlock(0);
       const bg = THEME_PRESETS[0].value;
+      const first = createBlankSlideBlock(0, bg);
       setTitle('');
       setThemeBackground(bg);
       setSlides([first]);
       setActiveSlideIdx(0);
-      const firstId = first.canvasElements?.[0]?.id ?? null;
-      setSelectedElIds(firstId ? [firstId] : []);
+      setSelectedElIds([]);
+      setBackgroundSelected(false);
       setHistory([{ slides: JSON.parse(JSON.stringify([first])) as SlideBlock[], themeBackground: bg }]);
       setHistoryIdx(0);
+      lastSavedSnapshotRef.current = JSON.stringify({
+        title: '',
+        themeBackground: bg,
+        slides: [first],
+        presBox,
+        partBox
+      });
     }
   }, [open, initialItem, studioMode]);
 
@@ -2346,7 +2382,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
           exportedAt: new Date().toISOString(),
           title: title.trim() || 'Untitled Design',
           themeBackground,
-          blocks: slides
+          blocks: singleSlideOnly ? slides.slice(0, 1) : slides
         };
     const slug = (studioMode ? 'studio-design' : title.trim() || 'slide-design')
       .toLowerCase()
@@ -2453,6 +2489,13 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
 
   const handleSaveDeck = (e?: React.FormEvent) => {
     e?.preventDefault();
+    lastSavedSnapshotRef.current = JSON.stringify({
+      title,
+      themeBackground,
+      slides,
+      presBox,
+      partBox
+    });
     if (studioMode) {
       studioMode.onSaveStudio({
         layout: 'custom',
@@ -2474,11 +2517,30 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
       subtitle: initialItem?.subtitle || t.contentTypes.slide,
       type: 'slide',
       themeBackground,
-      blocks: slides
+      blocks: singleSlideOnly ? slides.slice(0, 1) : slides
     });
     setJustSaved(true);
     if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
     savedTimerRef.current = window.setTimeout(() => setJustSaved(false), 1800);
+  };
+
+  // Debounced autosave (1s after edits) whenever changes differ from the last saved snapshot
+  useEffect(() => {
+    if (!open) return;
+    const snapshot = JSON.stringify({ title, themeBackground, slides, presBox, partBox });
+    if (snapshot === lastSavedSnapshotRef.current) return;
+    const timer = window.setTimeout(() => {
+      handleSaveDeck();
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [open, title, themeBackground, slides, presBox, partBox]);
+
+  const handleCloseWithAutosave = () => {
+    const snapshot = JSON.stringify({ title, themeBackground, slides, presBox, partBox });
+    if (snapshot !== lastSavedSnapshotRef.current) {
+      handleSaveDeck();
+    }
+    onClose();
   };
 
   return (
@@ -2489,7 +2551,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
       className="m-0 h-screen max-h-screen w-screen max-w-[100vw] rounded-none border-0"
       onClose={() => {
         if (dialogRef.current) dialogRef.current.returnValue = '';
-        onClose();
+        handleCloseWithAutosave();
       }}
     >
       <form
@@ -2607,7 +2669,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCloseWithAutosave}
               aria-label={t.editor.cancel}
               className={cn(
                 BTN_CLS,
@@ -4578,6 +4640,172 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                   );
                 })()}
 
+                {activeRailTab === '3d' && (
+                  !selectedEl || (selectedEl.kind !== 'image' && selectedEl.kind !== 'model3d') ? (
+                    <div className="rounded-[10px] border border-dashed border-subtle p-3 text-center text-[0.76rem] text-text-muted">
+                      Select an image or 3D model on the slide to edit 3D settings.
+                    </div>
+                  ) : (() => {
+                    const td = selectedEl.threeD ?? DEFAULT_THREE_D_CONFIG;
+                    const isGlbModel = selectedEl.kind === 'model3d';
+                    const patch3D = (patch: Partial<typeof td>) =>
+                      updateSelectedEl({ threeD: { ...td, ...patch } });
+                    return (
+                      <div className="flex flex-col gap-3">
+                        <div className="flex items-center justify-between">
+                          <span className={SECTION_TITLE_CLS}>{isGlbModel ? '3D Model (.glb)' : '3D Object'}</span>
+                          {!isGlbModel && (
+                            <button
+                              type="button"
+                              onClick={() => patch3D({ enabled: !td.enabled })}
+                              className={cn(
+                                BTN_CLS,
+                                'px-2.5 py-1 font-bold',
+                                td.enabled
+                                  ? 'border-[#a78bfa] bg-[#7c3aed] text-white'
+                                  : 'border-subtle bg-transparent text-text-secondary'
+                              )}
+                            >
+                              <Box size={12} /> {td.enabled ? '3D On' : '3D Off'}
+                            </button>
+                          )}
+                        </div>
+                        {!isGlbModel && (
+                          <>
+                            <label className={FIELD_LABEL_CLS}>
+                              <span>Depth ({td.depth.toFixed(2)})</span>
+                              <input
+                                type="range"
+                                min={0.04}
+                                max={0.55}
+                                step={0.02}
+                                value={td.depth}
+                                onChange={(e) => patch3D({ enabled: true, depth: Number(e.target.value) })}
+                              />
+                            </label>
+                            <label className={FIELD_LABEL_CLS}>
+                              <span>Bevel ({td.bevel.toFixed(3)})</span>
+                              <input
+                                type="range"
+                                min={0}
+                                max={0.05}
+                                step={0.005}
+                                value={td.bevel}
+                                onChange={(e) => patch3D({ enabled: true, bevel: Number(e.target.value) })}
+                              />
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <label className={cn(FIELD_LABEL_CLS, 'flex-1')}>
+                                <span>Edge Finish</span>
+                                <select
+                                  aria-label="3D edge material"
+                                  value={td.material}
+                                  onChange={(e) => {
+                                    const nextMat = e.target.value as CanvasThreeDMaterial;
+                                    const nextColor =
+                                      nextMat === 'ice' && td.edgeColor === '#cbd5e1'
+                                        ? '#7dd3fc'
+                                        : nextMat === 'glass' && td.edgeColor === '#cbd5e1'
+                                          ? '#e0f2fe'
+                                          : td.edgeColor;
+                                    patch3D({ enabled: true, material: nextMat, edgeColor: nextColor });
+                                  }}
+                                  className={INPUT_CLS}
+                                >
+                                  <option value="metallic">Metallic</option>
+                                  <option value="glossy">Glossy</option>
+                                  <option value="ice">Glowing Ice</option>
+                                  <option value="glass">Crystal Glass</option>
+                                  <option value="matte">Matte</option>
+                                  <option value="neon">Neon Glow</option>
+                                </select>
+                              </label>
+                              <div className={FIELD_LABEL_CLS}>
+                                <span>Edge Color</span>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    title="Extrude the PNG's own edge colors through the sides (pulled candy effect)"
+                                    onClick={() =>
+                                      patch3D({
+                                        enabled: true,
+                                        edgeMode: td.edgeMode === 'matchImage' ? 'solid' : 'matchImage'
+                                      })
+                                    }
+                                    className={cn(
+                                      BTN_CLS,
+                                      'h-[30px] px-2 text-[11px] font-semibold',
+                                      td.edgeMode === 'matchImage'
+                                        ? 'border-[#a78bfa] bg-[#7c3aed] text-white'
+                                        : 'border-subtle bg-transparent text-text-secondary'
+                                    )}
+                                  >
+                                    Match PNG
+                                  </button>
+                                  <input
+                                    type="color"
+                                    title="Solid 3D Edge Color"
+                                    value={td.edgeColor}
+                                    onChange={(e) =>
+                                      patch3D({ enabled: true, edgeMode: 'solid', edgeColor: e.target.value })
+                                    }
+                                    className={cn(
+                                      'h-[30px] w-[34px] cursor-pointer rounded-[6px] border border-subtle bg-transparent p-0',
+                                      td.edgeMode === 'matchImage' && 'opacity-50'
+                                    )}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                        <label className={FIELD_LABEL_CLS}>
+                          <span>3D Animation</span>
+                          <select
+                            aria-label="3D animation"
+                            value={td.animation}
+                            onChange={(e) =>
+                              patch3D({ enabled: true, animation: e.target.value as CanvasThreeDAnimation })
+                            }
+                            className={INPUT_CLS}
+                          >
+                            <option value="none">Static</option>
+                            <option value="float">Float</option>
+                            <option value="spin">3D Spin</option>
+                            <option value="tilt">Tilt Sway</option>
+                            <option value="flip">Coin Flip</option>
+                            <option value="orbit">3D Orbit</option>
+                          </select>
+                        </label>
+                        {td.animation !== 'none' && (
+                          <label className={FIELD_LABEL_CLS}>
+                            <span>Speed ({td.speed.toFixed(1)}x)</span>
+                            <input
+                              type="range"
+                              min={0.25}
+                              max={3}
+                              step={0.25}
+                              value={td.speed}
+                              onChange={(e) => patch3D({ enabled: true, speed: Number(e.target.value) })}
+                            />
+                          </label>
+                        )}
+                        <label className={FIELD_LABEL_CLS}>
+                          <span>Angle Y ({td.tiltY}°)</span>
+                          <input
+                            type="range"
+                            min={-45}
+                            max={45}
+                            step={2}
+                            value={td.tiltY}
+                            onChange={(e) => patch3D({ enabled: true, tiltY: Number(e.target.value) })}
+                          />
+                        </label>
+                      </div>
+                    );
+                  })()
+                )}
+
                 {activeRailTab === 'uploads' && (
                   <>
                     <button
@@ -4837,7 +5065,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                                 let thumbnailUrl: string | undefined;
                                 if (thumbnailDataUrl) {
                                   try {
-                                    const thumbBlob = await (await fetch(thumbnailDataUrl)).blob();
+                                    const thumbBlob = dataUrlToBlob(thumbnailDataUrl);
                                     thumbnailUrl = await uploadTemplateAsset(
                                       signalingRelayUrl,
                                       'thumbnail.jpg',
@@ -4957,44 +5185,61 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                         }
                         return (
                           <div className="grid grid-cols-1 gap-2.5">
-                            {filtered.map((tpl) => (
+                            {filtered.map((tpl) => {
+                              const isApplying = applyingTemplateId === tpl.id;
+                              return (
                               <button
                                 key={tpl.id}
                                 type="button"
+                                disabled={applyingTemplateId !== null}
                                 onClick={async () => {
-                                  let restoredSlide = await downloadTemplateAssetsAndRewrite(
-                                    signalingRelayUrl,
-                                    tpl.slide
-                                  );
-                                  if (tpl.mediaAssets) {
-                                    restoredSlide = await restoreBundledMediaOnImport(
-                                      restoredSlide,
-                                      tpl.mediaAssets
+                                  if (applyingTemplateId) return;
+                                  setApplyingTemplateId(tpl.id);
+                                  try {
+                                    let restoredSlide = await downloadTemplateAssetsAndRewrite(
+                                      signalingRelayUrl,
+                                      tpl.slide
                                     );
+                                    if (tpl.mediaAssets) {
+                                      restoredSlide = await restoreBundledMediaOnImport(
+                                        restoredSlide,
+                                        tpl.mediaAssets
+                                      );
+                                    }
+                                    const nextBg =
+                                      restoredSlide.backgroundGradient ||
+                                      restoredSlide.backgroundColor ||
+                                      activeSlideBg;
+                                    const cloned = (
+                                      JSON.parse(JSON.stringify(restoredSlide.canvasElements || [])) as CanvasElement[]
+                                    ).map((el, idx) => ({
+                                      ...el,
+                                      id: `tpl-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`
+                                    }));
+                                    const nextSlides = slidesRef.current.map((s, idx) =>
+                                      idx === activeSlideIdx
+                                        ? { ...s, background: nextBg, canvasElements: cloned }
+                                        : s
+                                    );
+                                    setSlides(nextSlides);
+                                    setSelectedElIds([]);
+                                    setBackgroundSelected(false);
+                                    pushHistory(nextSlides, bgRef.current);
+                                  } finally {
+                                    setApplyingTemplateId(null);
                                   }
-                                  const nextBg =
-                                    restoredSlide.backgroundGradient ||
-                                    restoredSlide.backgroundColor ||
-                                    activeSlideBg;
-                                  const cloned = (
-                                    JSON.parse(JSON.stringify(restoredSlide.canvasElements || [])) as CanvasElement[]
-                                  ).map((el, idx) => ({
-                                    ...el,
-                                    id: `tpl-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`
-                                  }));
-                                  const nextSlides = slidesRef.current.map((s, idx) =>
-                                    idx === activeSlideIdx
-                                      ? { ...s, background: nextBg, canvasElements: cloned }
-                                      : s
-                                  );
-                                  setSlides(nextSlides);
-                                  setSelectedElIds([]);
-                                  setBackgroundSelected(false);
-                                  pushHistory(nextSlides, bgRef.current);
                                 }}
-                                className="group flex cursor-pointer flex-col overflow-hidden rounded-lg border border-subtle bg-slate-950/70 text-left transition-colors hover:border-violet-400"
+                                className="group flex cursor-pointer flex-col overflow-hidden rounded-lg border border-subtle bg-slate-950/70 text-left transition-colors hover:border-violet-400 disabled:cursor-wait disabled:opacity-80"
                               >
                                 <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
+                                  {isApplying && (
+                                    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5 bg-slate-950/75 backdrop-blur-[1px]">
+                                      <RefreshCw size={20} className="animate-spin text-violet-300" />
+                                      <span className="text-[0.7rem] font-semibold text-violet-100">
+                                        Downloading...
+                                      </span>
+                                    </div>
+                                  )}
                                   {(tpl.thumbnailUrl || tpl.thumbnailDataUrl) ? (
                                     <img
                                       src={
@@ -5030,7 +5275,8 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                                   </span>
                                 </div>
                               </button>
-                            ))}
+                              );
+                            })}
                           </div>
                         );
                       })()
@@ -5768,19 +6014,20 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        if (selectedEl.kind === 'image' && !selectedEl.threeD?.enabled && activePopover !== '3d') {
+                        if (selectedEl.kind === 'image' && !selectedEl.threeD?.enabled && activeRailTab !== '3d') {
                           updateSelectedEl({
                             threeD: selectedEl.threeD
                               ? { ...selectedEl.threeD, enabled: true }
                               : { ...DEFAULT_THREE_D_CONFIG }
                           });
                         }
-                        setActivePopover((p) => (p === '3d' ? null : '3d'));
+                        setActivePopover(null);
+                        setActiveRailTab((prev) => (prev === '3d' ? null : '3d'));
                       }}
                       className={cn(
                         BTN_CLS,
                         'px-2.5 py-[5px]',
-                        activePopover === '3d' ||
+                        activeRailTab === '3d' ||
                           selectedEl.kind === 'model3d' ||
                           selectedEl.threeD?.enabled
                           ? 'bg-[rgba(124,58,237,0.3)]'
@@ -6473,166 +6720,6 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                   </div>
                 </div>
               )}
-
-              {selectedEl && activePopover === '3d' && (selectedEl.kind === 'image' || selectedEl.kind === 'model3d') && (() => {
-                const td = selectedEl.threeD ?? DEFAULT_THREE_D_CONFIG;
-                const isGlbModel = selectedEl.kind === 'model3d';
-                const patch3D = (patch: Partial<typeof td>) =>
-                  updateSelectedEl({ threeD: { ...td, ...patch } });
-                return (
-                  <div className="absolute right-3.5 top-full z-50 mt-1.5 flex w-[280px] flex-col gap-2.5 rounded-xl border border-subtle bg-white text-slate-900 border-slate-200 p-3 shadow-[0_18px_40px_rgba(0,0,0,0.28)]">
-                    <div className="flex items-center justify-between">
-                      <span className={SECTION_TITLE_CLS}>{isGlbModel ? '3D Model (.glb)' : '3D Object'}</span>
-                      {!isGlbModel && (
-                        <button
-                          type="button"
-                          onClick={() => patch3D({ enabled: !td.enabled })}
-                          className={cn(
-                            BTN_CLS,
-                            'px-2.5 py-1 font-bold',
-                            td.enabled
-                              ? 'border-[#a78bfa] bg-[#7c3aed] text-white'
-                              : 'border-subtle bg-transparent text-text-secondary'
-                          )}
-                        >
-                          <Box size={12} /> {td.enabled ? '3D On' : '3D Off'}
-                        </button>
-                      )}
-                    </div>
-                    {!isGlbModel && (
-                      <>
-                    <label className={FIELD_LABEL_CLS}>
-                      <span>Depth ({td.depth.toFixed(2)})</span>
-                      <input
-                        type="range"
-                        min={0.04}
-                        max={0.55}
-                        step={0.02}
-                        value={td.depth}
-                        onChange={(e) => patch3D({ enabled: true, depth: Number(e.target.value) })}
-                      />
-                    </label>
-                    <label className={FIELD_LABEL_CLS}>
-                      <span>Bevel ({td.bevel.toFixed(3)})</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={0.05}
-                        step={0.005}
-                        value={td.bevel}
-                        onChange={(e) => patch3D({ enabled: true, bevel: Number(e.target.value) })}
-                      />
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <label className={cn(FIELD_LABEL_CLS, 'flex-1')}>
-                        <span>Edge Finish</span>
-                        <select
-                          aria-label="3D edge material"
-                          value={td.material}
-                          onChange={(e) => {
-                            const nextMat = e.target.value as CanvasThreeDMaterial;
-                            const nextColor =
-                              nextMat === 'ice' && td.edgeColor === '#cbd5e1'
-                                ? '#7dd3fc'
-                                : nextMat === 'glass' && td.edgeColor === '#cbd5e1'
-                                  ? '#e0f2fe'
-                                  : td.edgeColor;
-                            patch3D({ enabled: true, material: nextMat, edgeColor: nextColor });
-                          }}
-                          className={INPUT_CLS}
-                        >
-                          <option value="metallic">Metallic</option>
-                          <option value="glossy">Glossy</option>
-                          <option value="ice">Glowing Ice</option>
-                          <option value="glass">Crystal Glass</option>
-                          <option value="matte">Matte</option>
-                          <option value="neon">Neon Glow</option>
-                        </select>
-                      </label>
-                      <div className={FIELD_LABEL_CLS}>
-                        <span>Edge Color</span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            title="Extrude the PNG's own edge colors through the sides (pulled candy effect)"
-                            onClick={() =>
-                              patch3D({
-                                enabled: true,
-                                edgeMode: td.edgeMode === 'matchImage' ? 'solid' : 'matchImage'
-                              })
-                            }
-                            className={cn(
-                              BTN_CLS,
-                              'h-[30px] px-2 text-[11px] font-semibold',
-                              td.edgeMode === 'matchImage'
-                                ? 'border-[#a78bfa] bg-[#7c3aed] text-white'
-                                : 'border-subtle bg-transparent text-text-secondary'
-                            )}
-                          >
-                            Match PNG
-                          </button>
-                          <input
-                            type="color"
-                            title="Solid 3D Edge Color"
-                            value={td.edgeColor}
-                            onChange={(e) =>
-                              patch3D({ enabled: true, edgeMode: 'solid', edgeColor: e.target.value })
-                            }
-                            className={cn(
-                              'h-[30px] w-[34px] cursor-pointer rounded-[6px] border border-subtle bg-transparent p-0',
-                              td.edgeMode === 'matchImage' && 'opacity-50'
-                            )}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                      </>
-                    )}
-                    <label className={FIELD_LABEL_CLS}>
-                      <span>3D Animation</span>
-                      <select
-                        aria-label="3D animation"
-                        value={td.animation}
-                        onChange={(e) =>
-                          patch3D({ enabled: true, animation: e.target.value as CanvasThreeDAnimation })
-                        }
-                        className={INPUT_CLS}
-                      >
-                        <option value="none">Static</option>
-                        <option value="float">Float</option>
-                        <option value="spin">3D Spin</option>
-                        <option value="tilt">Tilt Sway</option>
-                        <option value="flip">Coin Flip</option>
-                        <option value="orbit">3D Orbit</option>
-                      </select>
-                    </label>
-                    {td.animation !== 'none' && (
-                      <label className={FIELD_LABEL_CLS}>
-                        <span>Speed ({td.speed.toFixed(1)}x)</span>
-                        <input
-                          type="range"
-                          min={0.25}
-                          max={3}
-                          step={0.25}
-                          value={td.speed}
-                          onChange={(e) => patch3D({ enabled: true, speed: Number(e.target.value) })}
-                        />
-                      </label>
-                    )}
-                    <label className={FIELD_LABEL_CLS}>
-                      <span>Angle Y ({td.tiltY}°)</span>
-                      <input
-                        type="range"
-                        min={-45}
-                        max={45}
-                        step={2}
-                        value={td.tiltY}
-                        onChange={(e) => patch3D({ enabled: true, tiltY: Number(e.target.value) })}
-                      />
-                    </label>
-                  </div>
-                );
-              })()}
                 </div>
               )}
             </div>
@@ -9141,8 +9228,8 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
             </div>
           </main>
 
-            {/* Canva-Style Bottom Slide Filmstrip Bar (hidden in Studio mode) */}
-            {!studioMode && (
+            {/* Canva-Style Bottom Slide Filmstrip Bar (hidden in Studio or single-slide Logo mode) */}
+            {!studioMode && !singleSlideOnly && (
             <div
               onClick={(e) => e.stopPropagation()}
               className="flex h-[68px] shrink-0 items-center gap-2 overflow-x-auto border-t border-subtle bg-slate-900 px-3.5 py-2"

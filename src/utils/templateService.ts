@@ -158,6 +158,23 @@ export async function uploadTemplateAsset(
   return data.url as string;
 }
 
+export function dataUrlToBlob(dataUrl: string): Blob {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) {
+    throw new Error('Invalid data URL');
+  }
+  const header = dataUrl.slice(0, commaIdx);
+  const b64 = dataUrl.slice(commaIdx + 1);
+  const mimeMatch = header.match(/^data:([^;]+)/i);
+  const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
 /**
  * Uploads all local/inline assets (`uecfi-media://local/...`, `http://127.0.0.1:...`,
  * `blob:...`, and non-SVG `data:image/...`) referenced by a slide as real binary files
@@ -189,11 +206,16 @@ export async function uploadSlideAssetsAndRewrite(
   let idx = 0;
   for (const srcUrl of urlSet) {
     idx += 1;
-    const res = await fetch(srcUrl);
-    if (!res.ok) {
-      throw new Error(`Could not read local asset for upload (${res.status}).`);
+    let blob: Blob;
+    if (srcUrl.startsWith('data:')) {
+      blob = dataUrlToBlob(srcUrl);
+    } else {
+      const res = await fetch(srcUrl);
+      if (!res.ok) {
+        throw new Error(`Could not read local asset for upload (${res.status}).`);
+      }
+      blob = await res.blob();
     }
-    const blob = await res.blob();
     let fileName = `asset-${idx}.bin`;
     if (srcUrl.startsWith('uecfi-media://') || srcUrl.startsWith('http://')) {
       const lastSeg = srcUrl.split('/').pop()?.split('?')[0];

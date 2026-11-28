@@ -142,6 +142,92 @@ function createR2Store() {
           }
           continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
         } while (continuationToken);
+      },
+      async listJsonByPrefix(prefix) {
+        const items = [];
+        let continuationToken;
+        do {
+          const res = await client.send(
+            new ListObjectsV2Command({
+              Bucket: bucket,
+              Prefix: prefix,
+              ContinuationToken: continuationToken
+            })
+          );
+          for (const obj of res.Contents || []) {
+            if (!obj.Key || !obj.Key.endsWith('.json')) continue;
+            try {
+              const data = await client.send(new GetObjectCommand({ Bucket: bucket, Key: obj.Key }));
+              const body = await data.Body.transformToString('utf-8');
+              items.push(JSON.parse(body));
+            } catch (err) {
+              console.warn(`[R2] Failed to read ${obj.Key}:`, err.message);
+            }
+          }
+          continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+        } while (continuationToken);
+        return items;
+      },
+      async getJsonByKey(key) {
+        try {
+          const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+          const body = await res.Body.transformToString('utf-8');
+          return JSON.parse(body);
+        } catch {
+          return null;
+        }
+      },
+      async putJsonByKey(key, obj) {
+        await client.send(
+          new PutObjectCommand({
+            Bucket: bucket,
+            Key: key,
+            Body: JSON.stringify(obj),
+            ContentType: 'application/json'
+          })
+        );
+      },
+      async putBinaryByKey(key, buffer, contentType) {
+        await client.send(
+          new PutObjectCommand({
+            Bucket: bucket,
+            Key: key,
+            Body: buffer,
+            ContentType: contentType || 'application/octet-stream'
+          })
+        );
+      },
+      async getBinaryByKey(key) {
+        try {
+          const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+          const bytes = await res.Body.transformToByteArray();
+          return {
+            buffer: Buffer.from(bytes),
+            contentType: res.ContentType || guessContentType(key)
+          };
+        } catch {
+          return null;
+        }
+      },
+      async deleteByKey(key) {
+        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      },
+      async deleteByPrefix(prefix) {
+        let continuationToken;
+        do {
+          const res = await client.send(
+            new ListObjectsV2Command({
+              Bucket: bucket,
+              Prefix: prefix,
+              ContinuationToken: continuationToken
+            })
+          );
+          for (const obj of res.Contents || []) {
+            if (!obj.Key) continue;
+            await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: obj.Key }));
+          }
+          continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+        } while (continuationToken);
       }
     };
   }
@@ -195,6 +281,53 @@ function createR2Store() {
     },
     async removeAssets(templateId) {
       const dir = path.join(baseDir, 'assets', templateId);
+      if (fs.existsSync(dir)) {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    async listJsonByPrefix(prefix) {
+      const dir = path.join(baseDir, ...prefix.split('/').filter(Boolean));
+      if (!fs.existsSync(dir)) return [];
+      const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+      return files
+        .map((f) => {
+          try {
+            return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf-8'));
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean);
+    },
+    async getJsonByKey(key) {
+      const p = path.join(baseDir, ...key.split('/').filter(Boolean));
+      if (!fs.existsSync(p)) return null;
+      return JSON.parse(fs.readFileSync(p, 'utf-8'));
+    },
+    async putJsonByKey(key, obj) {
+      const p = path.join(baseDir, ...key.split('/').filter(Boolean));
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, JSON.stringify(obj, null, 2), 'utf-8');
+    },
+    async putBinaryByKey(key, buffer) {
+      const p = path.join(baseDir, ...key.split('/').filter(Boolean));
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, buffer);
+    },
+    async getBinaryByKey(key) {
+      const p = path.join(baseDir, ...key.split('/').filter(Boolean));
+      if (!fs.existsSync(p)) return null;
+      return {
+        buffer: fs.readFileSync(p),
+        contentType: guessContentType(key)
+      };
+    },
+    async deleteByKey(key) {
+      const p = path.join(baseDir, ...key.split('/').filter(Boolean));
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    },
+    async deleteByPrefix(prefix) {
+      const dir = path.join(baseDir, ...prefix.split('/').filter(Boolean));
       if (fs.existsSync(dir)) {
         fs.rmSync(dir, { recursive: true, force: true });
       }
@@ -546,4 +679,10 @@ function createTemplatesRouter() {
   return router;
 }
 
-module.exports = { createTemplatesRouter };
+module.exports = {
+  createTemplatesRouter,
+  createR2Store,
+  requireAdmin,
+  guessContentType,
+  sanitizeTemplateId
+};

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>UECFI Presenter — Template Moderation</title>
+    <title>UECFI Presenter — Admin Portal</title>
     <style>
       :root {
         color-scheme: dark;
@@ -29,28 +29,39 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 16px 24px;
+        padding: 14px 24px;
         border-bottom: 1px solid var(--border);
         background: var(--panel);
+        gap: 12px;
+        flex-wrap: wrap;
       }
       header h1 { margin: 0; font-size: 1.05rem; font-weight: 700; }
-      main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+      main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 48px; }
       .card {
         background: var(--panel);
         border: 1px solid var(--border);
         border-radius: 12px;
-        padding: 20px;
+        padding: 18px;
       }
       .login-box { max-width: 380px; margin: 60px auto; }
-      input[type='password'] {
+      input[type='text'],
+      input[type='password'],
+      select,
+      textarea {
         width: 100%;
-        padding: 10px 12px;
+        padding: 9px 11px;
         border-radius: 8px;
         border: 1px solid var(--border);
         background: var(--bg);
         color: var(--text);
-        font-size: 0.95rem;
-        margin: 12px 0;
+        font-size: 0.88rem;
+        font-family: inherit;
+      }
+      textarea { resize: vertical; min-height: 90px; }
+      input[type='file'] {
+        width: 100%;
+        font-size: 0.84rem;
+        color: var(--muted);
       }
       button {
         cursor: pointer;
@@ -58,20 +69,53 @@
         border-radius: 8px;
         padding: 8px 14px;
         font-weight: 600;
-        font-size: 0.85rem;
+        font-size: 0.83rem;
         color: #fff;
         background: var(--accent);
       }
+      button:disabled { opacity: 0.55; cursor: not-allowed; }
       button.secondary { background: var(--elev); color: var(--text); border: 1px solid var(--border); }
       button.approve { background: var(--green); color: #052e16; }
       button.reject { background: #f59e0b; color: #1c1917; }
       button.danger { background: var(--red); }
-      .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+      button.sm { padding: 5px 10px; font-size: 0.77rem; }
+      .nav-tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 18px;
+        flex-wrap: wrap;
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 12px;
+      }
+      .nav-tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+      .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
       .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+      .toolbar {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+      .toolbar .search-input { max-width: 280px; }
+      .form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .field label {
+        display: block;
+        font-size: 0.76rem;
+        color: var(--muted);
+        margin-bottom: 4px;
+        font-weight: 600;
+      }
       .grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-        gap: 16px;
+        grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+        gap: 14px;
       }
       .tpl-card {
         background: var(--panel);
@@ -92,113 +136,241 @@
       }
       .thumb img { width: 100%; height: 100%; object-fit: cover; }
       .tpl-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
-      .tpl-title { font-weight: 700; font-size: 0.95rem; }
+      .tpl-title { font-weight: 700; font-size: 0.94rem; }
       .tpl-meta { font-size: 0.78rem; color: var(--muted); }
       .tpl-actions { display: flex; gap: 6px; margin-top: auto; padding-top: 8px; flex-wrap: wrap; }
+      .item-list { display: flex; flex-direction: column; gap: 10px; }
+      .item-row {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .item-info { flex: 1; min-width: 220px; }
+      .item-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+      .badge {
+        display: inline-block;
+        font-size: 0.72rem;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--elev);
+        border: 1px solid var(--border);
+        color: #cbd5e1;
+        margin-right: 6px;
+      }
+      .bulk-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 12px 0;
+        font-size: 0.83rem;
+      }
+      .bulk-table th,
+      .bulk-table td {
+        text-align: left;
+        padding: 8px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: middle;
+      }
+      .bulk-table th { color: var(--muted); font-size: 0.76rem; }
+      .block-editor-card {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+        margin-bottom: 8px;
+      }
       .error { color: #fca5a5; font-size: 0.82rem; margin-top: 6px; }
+      .success { color: #6ee7b7; font-size: 0.82rem; margin-top: 6px; }
       .hidden { display: none !important; }
+      audio { height: 32px; max-width: 260px; }
     </style>
   </head>
   <body>
     <header>
-      <h1>UECFI Presenter — Template Moderation</h1>
-      <div id="headerActions" class="hidden" style="display:flex;gap:8px;align-items:center;">
-        <span id="storageBadge" class="tpl-meta"></span>
-        <button id="refreshBtn" class="secondary">Refresh</button>
-        <button id="logoutBtn" class="secondary">Log out</button>
+      <h1>UECFI Presenter — Admin Portal</h1>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span id="storageBadge" style="font-size:0.78rem;color:var(--muted);"></span>
+        <button id="logoutBtn" class="secondary hidden">Log out</button>
       </div>
     </header>
 
     <main>
-      <div id="loginView" class="card login-box">
-        <h2 style="margin:0 0 6px;font-size:1.1rem;">Admin Login</h2>
-        <p class="tpl-meta" style="margin:0;">Enter the server's <code>ADMIN_PASSWORD</code> to moderate submitted slide templates.</p>
+      <section id="loginView" class="card login-box hidden">
+        <h2 style="margin-top:0;">Admin Login</h2>
+        <p style="font-size:0.85rem;color:var(--muted);margin-bottom:8px;">
+          Sign in to moderate community templates and manage downloadable Bibles, Lyrics, Docs, Songs, and Images.
+        </p>
         <form id="loginForm">
-          <input id="passwordInput" type="password" placeholder="Admin password" required />
+          <input id="passwordInput" type="password" placeholder="Admin password" autocomplete="current-password" required style="margin:12px 0;" />
           <button type="submit" style="width:100%;">Sign In</button>
           <div id="loginError" class="error"></div>
         </form>
-      </div>
+      </section>
 
-      <div id="dashView" class="hidden">
-        <div class="tabs">
-          <button data-tab="pending" class="secondary active">Pending (<span id="countPending">0</span>)</button>
-          <button data-tab="approved" class="secondary">Approved (<span id="countApproved">0</span>)</button>
-          <button data-tab="rejected" class="secondary">Rejected (<span id="countRejected">0</span>)</button>
+      <section id="dashboardView" class="hidden">
+        <div class="nav-tabs" id="mainNavTabs">
+          <button data-section="templates" class="active">Templates</button>
+          <button data-section="bibles" class="secondary">Bibles</button>
+          <button data-section="lyrics" class="secondary">Song Lyrics</button>
+          <button data-section="docs" class="secondary">Docs</button>
+          <button data-section="songs" class="secondary">Songs (Audio)</button>
+          <button data-section="images" class="secondary">Images</button>
         </div>
-        <div id="grid" class="grid"></div>
-      </div>
+
+        <!-- TEMPLATES SECTION -->
+        <div id="section-templates">
+          <div class="tabs">
+            <button data-tab="pending" class="active">Pending (<span id="count-pending">0</span>)</button>
+            <button data-tab="approved" class="secondary">Approved (<span id="count-approved">0</span>)</button>
+            <button data-tab="rejected" class="secondary">Rejected (<span id="count-rejected">0</span>)</button>
+            <button id="refreshBtn" class="secondary" style="margin-left:auto;">Refresh</button>
+          </div>
+          <div id="templatesGrid" class="grid"></div>
+        </div>
+
+        <!-- LIBRARY ORGANIZERS SECTION (Bibles, Lyrics, Docs, Songs, Images) -->
+        <div id="section-library" class="hidden">
+          <div id="organizerCard" class="card" style="margin-bottom:18px;"></div>
+          <div class="toolbar">
+            <div style="display:flex;gap:8px;align-items:center;flex:1;flex-wrap:wrap;">
+              <input id="libSearch" class="search-input" type="text" placeholder="Search items..." />
+              <select id="libCategoryFilter" style="max-width:180px;">
+                <option value="All">All Categories</option>
+              </select>
+            </div>
+            <button id="libRefreshBtn" class="secondary">Refresh</button>
+          </div>
+          <div id="libItemsContainer"></div>
+        </div>
+      </section>
     </main>
 
     <script>
-      let currentTab = 'pending';
-      let data = { pending: [], approved: [], rejected: [] };
-
       const loginView = document.getElementById('loginView');
-      const dashView = document.getElementById('dashView');
-      const headerActions = document.getElementById('headerActions');
-      const loginError = document.getElementById('loginError');
-      const grid = document.getElementById('grid');
+      const dashboardView = document.getElementById('dashboardView');
+      const logoutBtn = document.getElementById('logoutBtn');
+      const storageBadge = document.getElementById('storageBadge');
+      const templatesGrid = document.getElementById('templatesGrid');
 
-      async function checkSession() {
-        const res = await fetch('/api/admin/me');
-        if (res.ok) {
-          showDashboard();
-        }
+      let activeSection = 'templates';
+      let activeTemplateTab = 'pending';
+      let allTemplates = { pending: [], approved: [], rejected: [] };
+      let libraryCache = { bibles: [], lyrics: [], docs: [], songs: [], images: [] };
+      let lyricsMode = 'create'; // 'create' | 'individual' | 'bulk'
+      let docsMode = 'create'; // 'create' | 'individual' | 'bulk'
+      let docBlocks = [{ label: 'Section 1', text: '' }];
+      let bulkLyricsQueue = [];
+      let bulkLyricsAudioFiles = [];
+      let bulkDocsQueue = [];
+
+      function esc(str) {
+        return String(str || '').replace(/[&<>"']/g, (c) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
       }
 
-      function showDashboard() {
-        loginView.classList.add('hidden');
-        dashView.classList.remove('hidden');
-        headerActions.classList.remove('hidden');
-        loadTemplates();
+      function fmtBytes(bytes) {
+        if (!bytes) return '';
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      }
+
+      function uid(prefix) {
+        return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      }
+
+      function baseNameNoExt(fileName) {
+        return String(fileName || '').replace(/\.[^.]+$/, '').trim().toLowerCase();
+      }
+
+      async function api(url, opts = {}) {
+        const res = await fetch(url, { credentials: 'include', ...opts });
+        if (res.status === 401) {
+          showLogin();
+          throw new Error('Unauthorized');
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Request failed');
+        return data;
+      }
+
+      async function uploadLibraryFile(kind, itemId, fileOrBlob, fileName, contentType) {
+        const qs = new URLSearchParams({ itemId, name: fileName });
+        const res = await fetch(`/api/admin/library/${kind}/files?${qs.toString()}`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': contentType || fileOrBlob.type || 'application/octet-stream',
+            'X-Item-Id': itemId,
+            'X-File-Name': fileName
+          },
+          body: fileOrBlob
+        });
+        if (res.status === 401) {
+          showLogin();
+          throw new Error('Unauthorized');
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Failed to upload ${fileName}`);
+        return data;
       }
 
       function showLogin() {
         loginView.classList.remove('hidden');
-        dashView.classList.add('hidden');
-        headerActions.classList.add('hidden');
+        dashboardView.classList.add('hidden');
+        logoutBtn.classList.add('hidden');
       }
 
+      function showDashboard() {
+        loginView.classList.add('hidden');
+        dashboardView.classList.remove('hidden');
+        logoutBtn.classList.remove('hidden');
+      }
+
+      // --- TEMPLATES MODERATION ---
       async function loadTemplates() {
-        const res = await fetch('/api/admin/templates');
-        if (res.status === 401) return showLogin();
-        const json = await res.json();
-        data = json;
-        document.getElementById('storageBadge').textContent = `Storage: ${json.storageMode || 'unknown'}`;
-        document.getElementById('countPending').textContent = (json.pending || []).length;
-        document.getElementById('countApproved').textContent = (json.approved || []).length;
-        document.getElementById('countRejected').textContent = (json.rejected || []).length;
-        renderGrid();
+        const data = await api('/api/admin/templates');
+        allTemplates = data.templates || { pending: [], approved: [], rejected: [] };
+        storageBadge.textContent = `Storage: ${String(data.storageMode || '').toUpperCase()}`;
+        document.getElementById('count-pending').textContent = allTemplates.pending.length;
+        document.getElementById('count-approved').textContent = allTemplates.approved.length;
+        document.getElementById('count-rejected').textContent = allTemplates.rejected.length;
+        renderTemplates();
       }
 
-      function esc(str) {
-        return String(str || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      }
-
-      function renderGrid() {
-        const list = data[currentTab] || [];
+      function renderTemplates() {
+        const list = allTemplates[activeTemplateTab] || [];
         if (list.length === 0) {
-          grid.innerHTML = `<div class="card tpl-meta">No ${currentTab} templates.</div>`;
+          templatesGrid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;color:var(--muted);">No ${activeTemplateTab} templates.</div>`;
           return;
         }
-        grid.innerHTML = list.map((t) => {
-          const count = (t.slide && Array.isArray(t.slide.canvasElements)) ? t.slide.canvasElements.length : 0;
+        templatesGrid.innerHTML = list.map((t) => {
           const thumbSrc = t.thumbnailUrl || t.thumbnailDataUrl;
           const thumbHtml = thumbSrc
             ? `<img src="${esc(thumbSrc)}" alt="${esc(t.title)}" />`
             : `<span>No preview</span>`;
+          const dateStr = t.createdAt ? new Date(t.createdAt).toLocaleString() : '';
+          const approveBtn = activeTemplateTab !== 'approved'
+            ? `<button class="approve" data-act="approve" data-id="${esc(t.id)}">Approve</button>` : '';
+          const rejectBtn = activeTemplateTab !== 'rejected'
+            ? `<button class="reject" data-act="reject" data-id="${esc(t.id)}">Reject</button>` : '';
           return `
             <div class="tpl-card">
               <div class="thumb">${thumbHtml}</div>
               <div class="tpl-body">
                 <div class="tpl-title">${esc(t.title)}</div>
-                <div class="tpl-meta">${esc(t.category)} · by ${esc(t.author)} · ${count} layers</div>
-                <div class="tpl-meta">${t.createdAt ? new Date(t.createdAt).toLocaleString() : ''}</div>
+                <div class="tpl-meta">${esc(t.category)} • by ${esc(t.author)}</div>
+                <div class="tpl-meta">${esc(dateStr)}</div>
                 <div class="tpl-actions">
-                  ${currentTab !== 'approved' ? `<button class="approve" onclick="moderate('${esc(t.id)}','approve')">Approve</button>` : ''}
-                  ${currentTab !== 'rejected' ? `<button class="reject" onclick="moderate('${esc(t.id)}','reject')">Reject</button>` : ''}
-                  <button class="danger" onclick="removeTpl('${esc(t.id)}')">Delete</button>
+                  ${approveBtn}
+                  ${rejectBtn}
+                  <button class="danger" data-act="delete" data-id="${esc(t.id)}">Delete</button>
                 </div>
               </div>
             </div>
@@ -206,50 +378,879 @@
         }).join('');
       }
 
-      window.moderate = async (id, action) => {
-        await fetch(`/api/admin/templates/${encodeURIComponent(id)}/${action}`, { method: 'POST' });
-        await loadTemplates();
-      };
-
-      window.removeTpl = async (id) => {
-        if (!confirm('Delete this template permanently?')) return;
-        await fetch(`/api/admin/templates/${encodeURIComponent(id)}`, { method: 'DELETE' });
-        await loadTemplates();
-      };
-
-      document.getElementById('loginForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        loginError.textContent = '';
-        const password = document.getElementById('passwordInput').value;
-        const res = await fetch('/api/admin/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password })
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          loginError.textContent = err.error || 'Login failed';
-          return;
+      templatesGrid.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        const { act, id } = btn.dataset;
+        btn.disabled = true;
+        try {
+          if (act === 'approve') await api(`/api/admin/templates/${id}/approve`, { method: 'POST' });
+          else if (act === 'reject') await api(`/api/admin/templates/${id}/reject`, { method: 'POST' });
+          else if (act === 'delete') {
+            if (!confirm('Permanently delete this template?')) { btn.disabled = false; return; }
+            await api(`/api/admin/templates/${id}`, { method: 'DELETE' });
+          }
+          await loadTemplates();
+        } catch (err) {
+          alert(err.message);
+          btn.disabled = false;
         }
-        showDashboard();
       });
 
-      document.getElementById('logoutBtn').addEventListener('click', async () => {
-        await fetch('/api/admin/logout', { method: 'POST' });
-        showLogin();
+      document.querySelectorAll('#section-templates .tabs button[data-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeTemplateTab = btn.dataset.tab;
+          document.querySelectorAll('#section-templates .tabs button[data-tab]').forEach((b) => {
+            b.classList.toggle('active', b === btn);
+            b.classList.toggle('secondary', b !== btn);
+          });
+          renderTemplates();
+        });
+      });
+
+      // --- LIBRARY ORGANIZERS ---
+      function parseLyricsTextToBlocks(rawText) {
+        const text = String(rawText || '').replace(/\r\n/g, '\n').trim();
+        if (!text) return [];
+        const chunks = text.split(/\n\s*\n+/).map((c) => c.trim()).filter(Boolean);
+        return chunks.map((chunk, idx) => {
+          const lines = chunk.split('\n').map((l) => l.trimEnd());
+          let label = `Verse ${idx + 1}`;
+          if (/^\[.+\]$/.test(lines[0].trim())) {
+            label = lines[0].trim().slice(1, -1).trim();
+            lines.shift();
+          }
+          return {
+            id: `blk-${Date.now()}-${idx}`,
+            label,
+            lines: lines.filter((l) => l.length > 0)
+          };
+        }).filter((b) => b.lines.length > 0);
+      }
+
+      async function loadLibraryKind(kind) {
+        const data = await api(`/api/admin/library/${kind}`);
+        libraryCache[kind] = data.items || [];
+        storageBadge.textContent = `Storage: ${String(data.storageMode || '').toUpperCase()}`;
+        populateCategoryFilter(kind);
+        renderLibraryItems(kind);
+      }
+
+      function populateCategoryFilter(kind) {
+        const sel = document.getElementById('libCategoryFilter');
+        const cats = new Set(['All']);
+        (libraryCache[kind] || []).forEach((it) => { if (it.category) cats.add(it.category); });
+        const prev = sel.value || 'All';
+        sel.innerHTML = Array.from(cats).map((c) => `<option value="${esc(c)}">${esc(c === 'All' ? 'All Categories' : c)}</option>`).join('');
+        sel.value = cats.has(prev) ? prev : 'All';
+      }
+
+      function renderOrganizerForm(kind) {
+        const box = document.getElementById('organizerCard');
+        if (kind === 'bibles') {
+          box.innerHTML = `
+            <h3 style="margin:0 0 12px;">Bible Organizer — Upload Bible JSON</h3>
+            <div class="form-grid">
+              <div class="field"><label>Bible JSON File (.json)</label><input id="bibleFileInput" type="file" accept=".json,application/json" /></div>
+              <div class="field"><label>Title</label><input id="bibleTitle" type="text" placeholder="e.g. Magandang Balita Biblia" /></div>
+              <div class="field"><label>Abbreviation</label><input id="bibleAbbr" type="text" placeholder="e.g. MBB" /></div>
+              <div class="field"><label>Language</label><input id="bibleLang" type="text" placeholder="e.g. Tagalog" /></div>
+            </div>
+            <div class="field" style="margin-bottom:12px;"><label>Description (optional)</label><input id="bibleDesc" type="text" placeholder="Notes or translation details" /></div>
+            <button id="bibleUploadBtn">Upload Bible to R2</button>
+            <div id="orgFeedback"></div>
+          `;
+          document.getElementById('bibleFileInput').addEventListener('change', async (e) => {
+            const f = e.target.files[0];
+            if (!f) return;
+            try {
+              const parsed = JSON.parse(await f.text());
+              if (parsed.name && !document.getElementById('bibleTitle').value) document.getElementById('bibleTitle').value = parsed.name;
+              if (parsed.abbreviation && !document.getElementById('bibleAbbr').value) document.getElementById('bibleAbbr').value = parsed.abbreviation;
+              if (parsed.language && !document.getElementById('bibleLang').value) document.getElementById('bibleLang').value = parsed.language;
+            } catch {}
+          });
+          document.getElementById('bibleUploadBtn').addEventListener('click', async () => {
+            const f = document.getElementById('bibleFileInput').files[0];
+            const title = document.getElementById('bibleTitle').value.trim();
+            const abbr = document.getElementById('bibleAbbr').value.trim();
+            const lang = document.getElementById('bibleLang').value.trim();
+            const desc = document.getElementById('bibleDesc').value.trim();
+            const fb = document.getElementById('orgFeedback');
+            if (!f || !title) { fb.className = 'error'; fb.textContent = 'Select a .json file and enter a title.'; return; }
+            const btn = document.getElementById('bibleUploadBtn');
+            btn.disabled = true; fb.className = 'tpl-meta'; fb.textContent = 'Uploading...';
+            try {
+              const itemId = uid('bib');
+              const up = await uploadLibraryFile('bibles', itemId, f, f.name, 'application/json');
+              await api('/api/admin/library/bibles', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  id: itemId, title, category: lang || 'Bible', abbreviation: abbr, language: lang, description: desc,
+                  file: { name: up.fileName, url: up.url, size: up.size, contentType: up.contentType }
+                })
+              });
+              fb.className = 'success'; fb.textContent = 'Bible uploaded!';
+              await loadLibraryKind('bibles');
+            } catch (err) {
+              fb.className = 'error'; fb.textContent = err.message;
+            } finally { btn.disabled = false; }
+          });
+          return;
+        }
+
+        if (kind === 'lyrics') {
+          box.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+              <h3 style="margin:0;">Song Lyrics Organizer</h3>
+              <div class="tabs" style="margin:0;">
+                <button data-lmode="create" class="${lyricsMode === 'create' ? 'active' : 'secondary'} sm">Create Lyrics</button>
+                <button data-lmode="individual" class="${lyricsMode === 'individual' ? 'active' : 'secondary'} sm">Upload Individual</button>
+                <button data-lmode="bulk" class="${lyricsMode === 'bulk' ? 'active' : 'secondary'} sm">Bulk Upload</button>
+              </div>
+            </div>
+            <div id="lyricsModeBody"></div>
+            <div id="orgFeedback"></div>
+          `;
+          box.querySelectorAll('button[data-lmode]').forEach((b) => {
+            b.addEventListener('click', () => { lyricsMode = b.dataset.lmode; renderOrganizerForm('lyrics'); });
+          });
+          const body = document.getElementById('lyricsModeBody');
+          if (lyricsMode === 'create') {
+            body.innerHTML = `
+              <div class="form-grid">
+                <div class="field"><label>Song Title</label><input id="lyrTitle" type="text" placeholder="e.g. Amazing Grace" /></div>
+                <div class="field"><label>Artist / Composer</label><input id="lyrArtist" type="text" placeholder="e.g. UECFI Choir" /></div>
+                <div class="field"><label>Category</label><input id="lyrCat" type="text" value="Worship" /></div>
+                <div class="field"><label>Optional Audio Attachment (.mp3, .wav, .m4a)</label><input id="lyrAudio" type="file" accept="audio/*" /></div>
+              </div>
+              <div class="field" style="margin-bottom:12px;">
+                <label>Lyrics (separate stanzas with a blank line; optional [Verse 1] / [Chorus] headers)</label>
+                <textarea id="lyrText" rows="7" placeholder="[Verse 1]\nAmazing grace how sweet the sound...\n\n[Chorus]\n..."></textarea>
+              </div>
+              <button id="lyrCreateBtn">Save Song Lyrics JSON to R2</button>
+            `;
+            document.getElementById('lyrCreateBtn').addEventListener('click', async () => {
+              const title = document.getElementById('lyrTitle').value.trim();
+              const artist = document.getElementById('lyrArtist').value.trim();
+              const category = document.getElementById('lyrCat').value.trim() || 'Worship';
+              const rawText = document.getElementById('lyrText').value;
+              const audioInput = document.getElementById('lyrAudio').files[0];
+              const fb = document.getElementById('orgFeedback');
+              const blocks = parseLyricsTextToBlocks(rawText);
+              if (!title || blocks.length === 0) { fb.className = 'error'; fb.textContent = 'Enter a title and lyrics.'; return; }
+              const btn = document.getElementById('lyrCreateBtn');
+              btn.disabled = true; fb.className = 'tpl-meta'; fb.textContent = 'Saving...';
+              try {
+                const itemId = uid('lyr');
+                let audioMeta;
+                if (audioInput) {
+                  const upAudio = await uploadLibraryFile('lyrics', itemId, audioInput, audioInput.name, audioInput.type);
+                  audioMeta = { name: upAudio.fileName, url: upAudio.url, size: upAudio.size, contentType: upAudio.contentType };
+                }
+                const exportPayload = {
+                  app: 'UECFI Presenter',
+                  exportedAt: new Date().toISOString(),
+                  items: [{
+                    id: itemId,
+                    title,
+                    subtitle: artist || 'Song',
+                    type: 'song',
+                    blocks,
+                    ...(audioMeta ? { audioTrackUrl: audioMeta.url } : {})
+                  }]
+                };
+                const jsonBlob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
+                const safeSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || itemId;
+                const upJson = await uploadLibraryFile('lyrics', itemId, jsonBlob, `${safeSlug}.json`, 'application/json');
+                await api('/api/admin/library/lyrics', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    id: itemId, title, artist, category, blockCount: blocks.length,
+                    file: { name: upJson.fileName, url: upJson.url, size: upJson.size, contentType: upJson.contentType },
+                    ...(audioMeta ? { audioFile: audioMeta } : {})
+                  })
+                });
+                fb.className = 'success'; fb.textContent = 'Song lyrics saved!';
+                await loadLibraryKind('lyrics');
+              } catch (err) {
+                fb.className = 'error'; fb.textContent = err.message;
+              } finally { btn.disabled = false; }
+            });
+          } else if (lyricsMode === 'individual') {
+            body.innerHTML = `
+              <div class="form-grid">
+                <div class="field"><label>Lyrics File (.json export or .txt)</label><input id="lyrIndFile" type="file" accept=".json,.txt,application/json,text/plain" /></div>
+                <div class="field"><label>Optional Audio Attachment (.mp3, .wav, .m4a)</label><input id="lyrIndAudio" type="file" accept="audio/*" /></div>
+                <div class="field"><label>Title</label><input id="lyrIndTitle" type="text" placeholder="Song title" /></div>
+                <div class="field"><label>Artist</label><input id="lyrIndArtist" type="text" placeholder="Artist / Composer" /></div>
+                <div class="field"><label>Category</label><input id="lyrIndCat" type="text" value="Worship" /></div>
+              </div>
+              <button id="lyrIndBtn">Upload Song Lyrics to R2</button>
+            `;
+            document.getElementById('lyrIndFile').addEventListener('change', async (e) => {
+              const f = e.target.files[0]; if (!f) return;
+              if (f.name.endsWith('.json')) {
+                try {
+                  const parsed = JSON.parse(await f.text());
+                  const first = Array.isArray(parsed.items) ? parsed.items[0] : parsed;
+                  if (first?.title) document.getElementById('lyrIndTitle').value = first.title;
+                  if (first?.subtitle && first.subtitle !== 'Song') document.getElementById('lyrIndArtist').value = first.subtitle;
+                } catch {}
+              } else {
+                document.getElementById('lyrIndTitle').value = f.name.replace(/\.[^.]+$/, '');
+              }
+            });
+            document.getElementById('lyrIndBtn').addEventListener('click', async () => {
+              const f = document.getElementById('lyrIndFile').files[0];
+              const audio = document.getElementById('lyrIndAudio').files[0];
+              const title = document.getElementById('lyrIndTitle').value.trim();
+              const artist = document.getElementById('lyrIndArtist').value.trim();
+              const category = document.getElementById('lyrIndCat').value.trim() || 'Worship';
+              const fb = document.getElementById('orgFeedback');
+              if (!f || !title) { fb.className = 'error'; fb.textContent = 'Select a lyrics file and enter a title.'; return; }
+              const btn = document.getElementById('lyrIndBtn');
+              btn.disabled = true; fb.className = 'tpl-meta'; fb.textContent = 'Uploading...';
+              try {
+                const itemId = uid('lyr');
+                let audioMeta;
+                if (audio) {
+                  const upAudio = await uploadLibraryFile('lyrics', itemId, audio, audio.name, audio.type);
+                  audioMeta = { name: upAudio.fileName, url: upAudio.url, size: upAudio.size, contentType: upAudio.contentType };
+                }
+                let uploadBlob = f; let uploadName = f.name;
+                if (f.name.endsWith('.txt')) {
+                  const blocks = parseLyricsTextToBlocks(await f.text());
+                  const payload = { app: 'UECFI Presenter', exportedAt: new Date().toISOString(), items: [{ id: itemId, title, subtitle: artist || 'Song', type: 'song', blocks }] };
+                  uploadBlob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                  uploadName = `${f.name.replace(/\.[^.]+$/, '')}.json`;
+                }
+                const upFile = await uploadLibraryFile('lyrics', itemId, uploadBlob, uploadName, 'application/json');
+                await api('/api/admin/library/lyrics', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    id: itemId, title, artist, category,
+                    file: { name: upFile.fileName, url: upFile.url, size: upFile.size, contentType: upFile.contentType },
+                    ...(audioMeta ? { audioFile: audioMeta } : {})
+                  })
+                });
+                fb.className = 'success'; fb.textContent = 'Uploaded!';
+                await loadLibraryKind('lyrics');
+              } catch (err) {
+                fb.className = 'error'; fb.textContent = err.message;
+              } finally { btn.disabled = false; }
+            });
+          } else {
+            body.innerHTML = `
+              <div class="form-grid">
+                <div class="field"><label>Lyrics Files (.json exports or .txt — multiple allowed)</label><input id="lyrBulkFiles" type="file" multiple accept=".json,.txt,application/json,text/plain" /></div>
+                <div class="field"><label>Optional Audio Files (.mp3, .wav, .m4a — auto-matched by filename)</label><input id="lyrBulkAudios" type="file" multiple accept="audio/*" /></div>
+                <div class="field"><label>Default Category</label><input id="lyrBulkCat" type="text" value="Worship" /></div>
+              </div>
+              <div id="lyrBulkTableWrap"></div>
+              <button id="lyrBulkUploadBtn" class="hidden">Upload All Song Lyrics</button>
+            `;
+            const renderBulkLyricsTable = () => {
+              const wrap = document.getElementById('lyrBulkTableWrap');
+              const btn = document.getElementById('lyrBulkUploadBtn');
+              if (bulkLyricsQueue.length === 0) { wrap.innerHTML = ''; btn.classList.add('hidden'); return; }
+              btn.classList.remove('hidden');
+              const audioOpts = ['<option value="">No audio</option>'].concat(
+                bulkLyricsAudioFiles.map((af, idx) => `<option value="${idx}">${esc(af.name)}</option>`)
+              ).join('');
+              wrap.innerHTML = `<table class="bulk-table"><thead><tr><th>Title</th><th>Artist</th><th>Category</th><th>Blocks</th><th>Audio Attachment</th></tr></thead><tbody>` +
+                bulkLyricsQueue.map((row, i) => `
+                  <tr>
+                    <td><input type="text" data-bi="${i}" data-bf="title" value="${esc(row.title)}" /></td>
+                    <td><input type="text" data-bi="${i}" data-bf="artist" value="${esc(row.artist)}" /></td>
+                    <td><input type="text" data-bi="${i}" data-bf="category" value="${esc(row.category)}" /></td>
+                    <td>${row.blocksCount}</td>
+                    <td><select data-bi="${i}" data-bf="audioIdx">${audioOpts}</select></td>
+                  </tr>
+                `).join('') + `</tbody></table>`;
+              bulkLyricsQueue.forEach((row, i) => {
+                const sel = wrap.querySelector(`select[data-bi="${i}"]`);
+                if (sel && row.audioIdx !== '') sel.value = String(row.audioIdx);
+              });
+              wrap.querySelectorAll('input, select').forEach((el) => {
+                el.addEventListener('change', () => {
+                  const i = Number(el.dataset.bi);
+                  bulkLyricsQueue[i][el.dataset.bf] = el.value;
+                });
+              });
+            };
+            document.getElementById('lyrBulkAudios').addEventListener('change', (e) => {
+              bulkLyricsAudioFiles = Array.from(e.target.files || []);
+              bulkLyricsQueue.forEach((row) => {
+                const matchIdx = bulkLyricsAudioFiles.findIndex((af) => baseNameNoExt(af.name) === baseNameNoExt(row.title));
+                if (matchIdx !== -1) row.audioIdx = String(matchIdx);
+              });
+              renderBulkLyricsTable();
+            });
+            document.getElementById('lyrBulkFiles').addEventListener('change', async (e) => {
+              const files = Array.from(e.target.files || []);
+              const defCat = document.getElementById('lyrBulkCat').value.trim() || 'Worship';
+              bulkLyricsQueue = [];
+              for (const f of files) {
+                if (f.name.endsWith('.json')) {
+                  try {
+                    const parsed = JSON.parse(await f.text());
+                    const arr = Array.isArray(parsed.items) ? parsed.items : [parsed];
+                    for (const it of arr) {
+                      if (!it || !it.title) continue;
+                      const matchIdx = bulkLyricsAudioFiles.findIndex((af) => baseNameNoExt(af.name) === baseNameNoExt(it.title));
+                      bulkLyricsQueue.push({
+                        title: it.title,
+                        artist: it.subtitle && it.subtitle !== 'Song' ? it.subtitle : '',
+                        category: defCat,
+                        blocksCount: Array.isArray(it.blocks) ? it.blocks.length : 0,
+                        payload: { app: 'UECFI Presenter', exportedAt: new Date().toISOString(), items: [it] },
+                        fileName: `${it.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'song'}.json`,
+                        audioIdx: matchIdx !== -1 ? String(matchIdx) : ''
+                      });
+                    }
+                  } catch {}
+                } else {
+                  const blocks = parseLyricsTextToBlocks(await f.text());
+                  const title = f.name.replace(/\.[^.]+$/, '');
+                  const matchIdx = bulkLyricsAudioFiles.findIndex((af) => baseNameNoExt(af.name) === baseNameNoExt(title));
+                  bulkLyricsQueue.push({
+                    title, artist: '', category: defCat, blocksCount: blocks.length,
+                    payload: { app: 'UECFI Presenter', exportedAt: new Date().toISOString(), items: [{ id: uid('song'), title, subtitle: 'Song', type: 'song', blocks }] },
+                    fileName: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'song'}.json`,
+                    audioIdx: matchIdx !== -1 ? String(matchIdx) : ''
+                  });
+                }
+              }
+              renderBulkLyricsTable();
+            });
+            document.getElementById('lyrBulkUploadBtn').addEventListener('click', async () => {
+              const btn = document.getElementById('lyrBulkUploadBtn');
+              const fb = document.getElementById('orgFeedback');
+              btn.disabled = true;
+              try {
+                const created = [];
+                for (let i = 0; i < bulkLyricsQueue.length; i++) {
+                  const row = bulkLyricsQueue[i];
+                  fb.className = 'tpl-meta'; fb.textContent = `Uploading ${i + 1} / ${bulkLyricsQueue.length}: ${row.title}...`;
+                  const itemId = uid('lyr');
+                  let audioMeta;
+                  if (row.audioIdx !== '' && bulkLyricsAudioFiles[Number(row.audioIdx)]) {
+                    const af = bulkLyricsAudioFiles[Number(row.audioIdx)];
+                    const upA = await uploadLibraryFile('lyrics', itemId, af, af.name, af.type);
+                    audioMeta = { name: upA.fileName, url: upA.url, size: upA.size, contentType: upA.contentType };
+                  }
+                  const blob = new Blob([JSON.stringify(row.payload, null, 2)], { type: 'application/json' });
+                  const upF = await uploadLibraryFile('lyrics', itemId, blob, row.fileName, 'application/json');
+                  created.push({
+                    id: itemId, title: row.title, artist: row.artist, category: row.category, blockCount: row.blocksCount,
+                    file: { name: upF.fileName, url: upF.url, size: upF.size, contentType: upF.contentType },
+                    ...(audioMeta ? { audioFile: audioMeta } : {})
+                  });
+                }
+                await api('/api/admin/library/lyrics', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ items: created })
+                });
+                bulkLyricsQueue = [];
+                renderBulkLyricsTable();
+                fb.className = 'success'; fb.textContent = `Uploaded ${created.length} songs!`;
+                await loadLibraryKind('lyrics');
+              } catch (err) {
+                fb.className = 'error'; fb.textContent = err.message;
+              } finally { btn.disabled = false; }
+            });
+          }
+          return;
+        }
+
+        if (kind === 'docs') {
+          box.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+              <h3 style="margin:0;">Docs Organizer (UECFI Library Docs)</h3>
+              <div class="tabs" style="margin:0;">
+                <button data-dmode="create" class="${docsMode === 'create' ? 'active' : 'secondary'} sm">Create Doc</button>
+                <button data-dmode="individual" class="${docsMode === 'individual' ? 'active' : 'secondary'} sm">Upload Individual</button>
+                <button data-dmode="bulk" class="${docsMode === 'bulk' ? 'active' : 'secondary'} sm">Bulk Upload</button>
+              </div>
+            </div>
+            <div id="docsModeBody"></div>
+            <div id="orgFeedback"></div>
+          `;
+          box.querySelectorAll('button[data-dmode]').forEach((b) => {
+            b.addEventListener('click', () => { docsMode = b.dataset.dmode; renderOrganizerForm('docs'); });
+          });
+          const body = document.getElementById('docsModeBody');
+          if (docsMode === 'create') {
+            body.innerHTML = `
+              <div class="form-grid">
+                <div class="field"><label>Doc Title</label><input id="docTitle" type="text" placeholder="e.g. Sunday Announcements" /></div>
+                <div class="field"><label>Category</label><input id="docCat" type="text" value="General" /></div>
+                <div class="field"><label>Description (optional)</label><input id="docDesc" type="text" placeholder="Brief notes" /></div>
+              </div>
+              <div id="docBlocksWrap"></div>
+              <div style="display:flex;gap:8px;margin-top:8px;">
+                <button id="addDocBlockBtn" type="button" class="secondary">+ Add Section</button>
+                <button id="saveDocBtn" type="button">Save Library Doc JSON to R2</button>
+              </div>
+            `;
+            const renderDocBlocks = () => {
+              const wrap = document.getElementById('docBlocksWrap');
+              wrap.innerHTML = docBlocks.map((blk, i) => `
+                <div class="block-editor-card">
+                  <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+                    <input type="text" data-dbi="${i}" data-dbf="label" value="${esc(blk.label)}" placeholder="Section label (e.g. Announcements)" style="max-width:260px;" />
+                    ${docBlocks.length > 1 ? `<button type="button" class="danger sm" data-delblk="${i}" style="margin-left:auto;">Remove</button>` : ''}
+                  </div>
+                  <textarea data-dbi="${i}" data-dbf="text" rows="3" placeholder="Enter lines for this section...">${esc(blk.text)}</textarea>
+                </div>
+              `).join('');
+              wrap.querySelectorAll('[data-dbi]').forEach((el) => {
+                el.addEventListener('input', () => { docBlocks[Number(el.dataset.dbi)][el.dataset.dbf] = el.value; });
+              });
+              wrap.querySelectorAll('[data-delblk]').forEach((b) => {
+                b.addEventListener('click', () => { docBlocks.splice(Number(b.dataset.delblk), 1); renderDocBlocks(); });
+              });
+            };
+            renderDocBlocks();
+            document.getElementById('addDocBlockBtn').addEventListener('click', () => {
+              docBlocks.push({ label: `Section ${docBlocks.length + 1}`, text: '' });
+              renderDocBlocks();
+            });
+            document.getElementById('saveDocBtn').addEventListener('click', async () => {
+              const title = document.getElementById('docTitle').value.trim();
+              const category = document.getElementById('docCat').value.trim() || 'General';
+              const description = document.getElementById('docDesc').value.trim();
+              const fb = document.getElementById('orgFeedback');
+              const blocks = docBlocks
+                .map((b, idx) => ({ id: `blk-${Date.now()}-${idx}`, label: b.label.trim() || `Section ${idx + 1}`, lines: b.text.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim().length > 0) }))
+                .filter((b) => b.lines.length > 0);
+              if (!title || blocks.length === 0) { fb.className = 'error'; fb.textContent = 'Enter a title and at least one section with text.'; return; }
+              const btn = document.getElementById('saveDocBtn');
+              btn.disabled = true; fb.className = 'tpl-meta'; fb.textContent = 'Saving...';
+              try {
+                const itemId = uid('doc');
+                const payload = {
+                  app: 'UECFI Presenter',
+                  exportedAt: new Date().toISOString(),
+                  items: [{ id: itemId, title, subtitle: category, type: 'programItem', blocks }]
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || itemId;
+                const up = await uploadLibraryFile('docs', itemId, blob, `${slug}.json`, 'application/json');
+                await api('/api/admin/library/docs', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    id: itemId, title, category, description, blockCount: blocks.length,
+                    file: { name: up.fileName, url: up.url, size: up.size, contentType: up.contentType }
+                  })
+                });
+                fb.className = 'success'; fb.textContent = 'Library doc saved!';
+                await loadLibraryKind('docs');
+              } catch (err) {
+                fb.className = 'error'; fb.textContent = err.message;
+              } finally { btn.disabled = false; }
+            });
+          } else if (docsMode === 'individual') {
+            body.innerHTML = `
+              <div class="form-grid">
+                <div class="field"><label>Exported Doc JSON (.json)</label><input id="docIndFile" type="file" accept=".json,application/json" /></div>
+                <div class="field"><label>Title</label><input id="docIndTitle" type="text" placeholder="Doc title" /></div>
+                <div class="field"><label>Category</label><input id="docIndCat" type="text" value="General" /></div>
+                <div class="field"><label>Description</label><input id="docIndDesc" type="text" placeholder="Optional notes" /></div>
+              </div>
+              <button id="docIndBtn">Upload Library Doc to R2</button>
+            `;
+            document.getElementById('docIndFile').addEventListener('change', async (e) => {
+              const f = e.target.files[0]; if (!f) return;
+              try {
+                const parsed = JSON.parse(await f.text());
+                const first = Array.isArray(parsed.items) ? parsed.items[0] : parsed;
+                if (first?.title) document.getElementById('docIndTitle').value = first.title;
+              } catch {}
+            });
+            document.getElementById('docIndBtn').addEventListener('click', async () => {
+              const f = document.getElementById('docIndFile').files[0];
+              const title = document.getElementById('docIndTitle').value.trim();
+              const category = document.getElementById('docIndCat').value.trim() || 'General';
+              const description = document.getElementById('docIndDesc').value.trim();
+              const fb = document.getElementById('orgFeedback');
+              if (!f || !title) { fb.className = 'error'; fb.textContent = 'Select a .json file and enter a title.'; return; }
+              const btn = document.getElementById('docIndBtn');
+              btn.disabled = true; fb.className = 'tpl-meta'; fb.textContent = 'Uploading...';
+              try {
+                const itemId = uid('doc');
+                const up = await uploadLibraryFile('docs', itemId, f, f.name, 'application/json');
+                await api('/api/admin/library/docs', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    id: itemId, title, category, description,
+                    file: { name: up.fileName, url: up.url, size: up.size, contentType: up.contentType }
+                  })
+                });
+                fb.className = 'success'; fb.textContent = 'Doc uploaded!';
+                await loadLibraryKind('docs');
+              } catch (err) {
+                fb.className = 'error'; fb.textContent = err.message;
+              } finally { btn.disabled = false; }
+            });
+          } else {
+            body.innerHTML = `
+              <div class="form-grid">
+                <div class="field"><label>Exported Doc JSON Files (.json — single or multi-doc bundles)</label><input id="docBulkFiles" type="file" multiple accept=".json,application/json" /></div>
+                <div class="field"><label>Default Category</label><input id="docBulkCat" type="text" value="General" /></div>
+              </div>
+              <div id="docBulkTableWrap"></div>
+              <button id="docBulkUploadBtn" class="hidden">Upload All Docs</button>
+            `;
+            const renderBulkDocsTable = () => {
+              const wrap = document.getElementById('docBulkTableWrap');
+              const btn = document.getElementById('docBulkUploadBtn');
+              if (bulkDocsQueue.length === 0) { wrap.innerHTML = ''; btn.classList.add('hidden'); return; }
+              btn.classList.remove('hidden');
+              wrap.innerHTML = `<table class="bulk-table"><thead><tr><th>Title</th><th>Category</th><th>Description</th><th>Blocks</th></tr></thead><tbody>` +
+                bulkDocsQueue.map((row, i) => `
+                  <tr>
+                    <td><input type="text" data-di="${i}" data-df="title" value="${esc(row.title)}" /></td>
+                    <td><input type="text" data-di="${i}" data-df="category" value="${esc(row.category)}" /></td>
+                    <td><input type="text" data-di="${i}" data-df="description" value="${esc(row.description)}" /></td>
+                    <td>${row.blocksCount}</td>
+                  </tr>
+                `).join('') + `</tbody></table>`;
+              wrap.querySelectorAll('input').forEach((el) => {
+                el.addEventListener('change', () => { bulkDocsQueue[Number(el.dataset.di)][el.dataset.df] = el.value; });
+              });
+            };
+            document.getElementById('docBulkFiles').addEventListener('change', async (e) => {
+              const files = Array.from(e.target.files || []);
+              const defCat = document.getElementById('docBulkCat').value.trim() || 'General';
+              bulkDocsQueue = [];
+              for (const f of files) {
+                try {
+                  const parsed = JSON.parse(await f.text());
+                  const arr = Array.isArray(parsed.items) ? parsed.items : [parsed];
+                  for (const it of arr) {
+                    if (!it || !it.title) continue;
+                    bulkDocsQueue.push({
+                      title: it.title,
+                      category: defCat,
+                      description: '',
+                      blocksCount: Array.isArray(it.blocks) ? it.blocks.length : 0,
+                      payload: {
+                        app: 'UECFI Presenter',
+                        exportedAt: new Date().toISOString(),
+                        items: [it],
+                        ...(parsed.mediaAssets ? { mediaAssets: parsed.mediaAssets } : {})
+                      },
+                      fileName: `${it.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'doc'}.json`
+                    });
+                  }
+                } catch {}
+              }
+              renderBulkDocsTable();
+            });
+            document.getElementById('docBulkUploadBtn').addEventListener('click', async () => {
+              const btn = document.getElementById('docBulkUploadBtn');
+              const fb = document.getElementById('orgFeedback');
+              btn.disabled = true;
+              try {
+                const created = [];
+                for (let i = 0; i < bulkDocsQueue.length; i++) {
+                  const row = bulkDocsQueue[i];
+                  fb.className = 'tpl-meta'; fb.textContent = `Uploading ${i + 1} / ${bulkDocsQueue.length}: ${row.title}...`;
+                  const itemId = uid('doc');
+                  const blob = new Blob([JSON.stringify(row.payload, null, 2)], { type: 'application/json' });
+                  const up = await uploadLibraryFile('docs', itemId, blob, row.fileName, 'application/json');
+                  created.push({
+                    id: itemId, title: row.title, category: row.category, description: row.description, blockCount: row.blocksCount,
+                    file: { name: up.fileName, url: up.url, size: up.size, contentType: up.contentType }
+                  });
+                }
+                await api('/api/admin/library/docs', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ items: created })
+                });
+                bulkDocsQueue = [];
+                renderBulkDocsTable();
+                fb.className = 'success'; fb.textContent = `Uploaded ${created.length} docs!`;
+                await loadLibraryKind('docs');
+              } catch (err) {
+                fb.className = 'error'; fb.textContent = err.message;
+              } finally { btn.disabled = false; }
+            });
+          }
+          return;
+        }
+
+        if (kind === 'songs') {
+          box.innerHTML = `
+            <h3 style="margin:0 0 12px;">Songs (Audio) Organizer</h3>
+            <div class="form-grid">
+              <div class="field"><label>Audio Files (.mp3, .wav, .m4a, .ogg — multiple allowed)</label><input id="songAudioFiles" type="file" multiple accept="audio/*" /></div>
+              <div class="field"><label>Title (for single file)</label><input id="songTitle" type="text" placeholder="Auto-filled from filename" /></div>
+              <div class="field"><label>Artist / Choir</label><input id="songArtist" type="text" placeholder="Artist" /></div>
+              <div class="field"><label>Category</label><input id="songCat" type="text" value="Worship" /></div>
+            </div>
+            <button id="songUploadBtn">Upload Song(s) to R2</button>
+            <div id="orgFeedback"></div>
+          `;
+          document.getElementById('songAudioFiles').addEventListener('change', (e) => {
+            const files = e.target.files;
+            if (files && files.length === 1 && !document.getElementById('songTitle').value) {
+              document.getElementById('songTitle').value = files[0].name.replace(/\.[^.]+$/, '');
+            }
+          });
+          document.getElementById('songUploadBtn').addEventListener('click', async () => {
+            const files = Array.from(document.getElementById('songAudioFiles').files || []);
+            const customTitle = document.getElementById('songTitle').value.trim();
+            const artist = document.getElementById('songArtist').value.trim();
+            const category = document.getElementById('songCat').value.trim() || 'Worship';
+            const fb = document.getElementById('orgFeedback');
+            if (files.length === 0) { fb.className = 'error'; fb.textContent = 'Select at least one audio file.'; return; }
+            const btn = document.getElementById('songUploadBtn');
+            btn.disabled = true;
+            try {
+              const created = [];
+              for (let i = 0; i < files.length; i++) {
+                const f = files[i];
+                const title = files.length === 1 && customTitle ? customTitle : f.name.replace(/\.[^.]+$/, '');
+                fb.className = 'tpl-meta'; fb.textContent = `Uploading ${i + 1} / ${files.length}: ${title}...`;
+                const itemId = uid('sng');
+                const up = await uploadLibraryFile('songs', itemId, f, f.name, f.type);
+                created.push({
+                  id: itemId, title, artist, category,
+                  file: { name: up.fileName, url: up.url, size: up.size, contentType: up.contentType }
+                });
+              }
+              await api('/api/admin/library/songs', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ items: created })
+              });
+              fb.className = 'success'; fb.textContent = `Uploaded ${created.length} song(s)!`;
+              await loadLibraryKind('songs');
+            } catch (err) {
+              fb.className = 'error'; fb.textContent = err.message;
+            } finally { btn.disabled = false; }
+          });
+          return;
+        }
+
+        if (kind === 'images') {
+          box.innerHTML = `
+            <h3 style="margin:0 0 12px;">Images Organizer</h3>
+            <div class="form-grid">
+              <div class="field"><label>Image Files (.png, .jpg, .webp, .svg — multiple allowed)</label><input id="imgFiles" type="file" multiple accept="image/*" /></div>
+              <div class="field"><label>Title (for single image)</label><input id="imgTitle" type="text" placeholder="Auto-filled from filename" /></div>
+              <div class="field"><label>Category</label>
+                <select id="imgCat">
+                  <option value="Background">Background</option>
+                  <option value="Logo">Logo</option>
+                  <option value="Worship">Worship</option>
+                  <option value="Event">Event</option>
+                  <option value="General">General</option>
+                </select>
+              </div>
+            </div>
+            <button id="imgUploadBtn">Upload Image(s) to R2</button>
+            <div id="orgFeedback"></div>
+          `;
+          document.getElementById('imgFiles').addEventListener('change', (e) => {
+            const files = e.target.files;
+            if (files && files.length === 1 && !document.getElementById('imgTitle').value) {
+              document.getElementById('imgTitle').value = files[0].name.replace(/\.[^.]+$/, '');
+            }
+          });
+          document.getElementById('imgUploadBtn').addEventListener('click', async () => {
+            const files = Array.from(document.getElementById('imgFiles').files || []);
+            const customTitle = document.getElementById('imgTitle').value.trim();
+            const category = document.getElementById('imgCat').value || 'General';
+            const fb = document.getElementById('orgFeedback');
+            if (files.length === 0) { fb.className = 'error'; fb.textContent = 'Select at least one image.'; return; }
+            const btn = document.getElementById('imgUploadBtn');
+            btn.disabled = true;
+            try {
+              const created = [];
+              for (let i = 0; i < files.length; i++) {
+                const f = files[i];
+                const title = files.length === 1 && customTitle ? customTitle : f.name.replace(/\.[^.]+$/, '');
+                fb.className = 'tpl-meta'; fb.textContent = `Uploading ${i + 1} / ${files.length}: ${title}...`;
+                const itemId = uid('img');
+                const up = await uploadLibraryFile('images', itemId, f, f.name, f.type);
+                created.push({
+                  id: itemId, title, category,
+                  file: { name: up.fileName, url: up.url, size: up.size, contentType: up.contentType }
+                });
+              }
+              await api('/api/admin/library/images', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ items: created })
+              });
+              fb.className = 'success'; fb.textContent = `Uploaded ${created.length} image(s)!`;
+              await loadLibraryKind('images');
+            } catch (err) {
+              fb.className = 'error'; fb.textContent = err.message;
+            } finally { btn.disabled = false; }
+          });
+        }
+      }
+
+      function renderLibraryItems(kind) {
+        const container = document.getElementById('libItemsContainer');
+        const query = (document.getElementById('libSearch').value || '').trim().toLowerCase();
+        const catFilter = document.getElementById('libCategoryFilter').value || 'All';
+        const list = (libraryCache[kind] || []).filter((it) => {
+          if (catFilter !== 'All' && it.category !== catFilter) return false;
+          if (!query) return true;
+          return `${it.title} ${it.artist || ''} ${it.category || ''} ${it.abbreviation || ''} ${it.language || ''}`
+            .toLowerCase()
+            .includes(query);
+        });
+        if (list.length === 0) {
+          container.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);">No items found in ${esc(kind)}.</div>`;
+          return;
+        }
+        if (kind === 'images') {
+          container.innerHTML = `<div class="grid">${list.map((it) => `
+            <div class="tpl-card">
+              <div class="thumb">${it.file?.url ? `<img src="${esc(it.file.url)}" alt="${esc(it.title)}" />` : 'No image'}</div>
+              <div class="tpl-body">
+                <div class="tpl-title">${esc(it.title)}</div>
+                <div class="tpl-meta"><span class="badge">${esc(it.category)}</span> ${fmtBytes(it.file?.size)}</div>
+                <div class="tpl-actions">
+                  ${it.file?.url ? `<a href="${esc(it.file.url)}?download=1" download="${esc(it.file.name)}"><button type="button" class="secondary sm">Download</button></a>` : ''}
+                  <button type="button" class="secondary sm" data-libact="rename" data-id="${esc(it.id)}">Rename</button>
+                  <button type="button" class="danger sm" data-libact="delete" data-id="${esc(it.id)}">Delete</button>
+                </div>
+              </div>
+            </div>
+          `).join('')}</div>`;
+          return;
+        }
+        container.innerHTML = `<div class="item-list">${list.map((it) => {
+          const audioSrc = kind === 'songs' ? it.file?.url : it.audioFile?.url;
+          const badges = [
+            it.category ? `<span class="badge">${esc(it.category)}</span>` : '',
+            it.abbreviation ? `<span class="badge">${esc(it.abbreviation)}</span>` : '',
+            it.language ? `<span class="badge">${esc(it.language)}</span>` : '',
+            typeof it.blockCount === 'number' ? `<span class="badge">${it.blockCount} blocks</span>` : '',
+            it.audioFile ? `<span class="badge">+ Audio</span>` : ''
+          ].join('');
+          return `
+            <div class="item-row">
+              <div class="item-info">
+                <div class="tpl-title">${esc(it.title)}</div>
+                <div class="tpl-meta" style="margin:4px 0;">${badges}${it.artist ? `by ${esc(it.artist)} • ` : ''}${fmtBytes(it.file?.size)}</div>
+                ${it.description ? `<div class="tpl-meta">${esc(it.description)}</div>` : ''}
+              </div>
+              <div class="item-actions">
+                ${audioSrc ? `<audio controls preload="none" src="${esc(audioSrc)}"></audio>` : ''}
+                ${it.file?.url ? `<a href="${esc(it.file.url)}?download=1" download="${esc(it.file.name)}"><button type="button" class="secondary sm">Download</button></a>` : ''}
+                <button type="button" class="secondary sm" data-libact="rename" data-id="${esc(it.id)}">Rename</button>
+                <button type="button" class="danger sm" data-libact="delete" data-id="${esc(it.id)}">Delete</button>
+              </div>
+            </div>
+          `;
+        }).join('')}</div>`;
+      }
+
+      document.getElementById('libItemsContainer').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-libact]');
+        if (!btn) return;
+        const { libact, id } = btn.dataset;
+        const kind = activeSection;
+        if (libact === 'delete') {
+          if (!confirm('Permanently delete this item and its R2 files?')) return;
+          btn.disabled = true;
+          try {
+            await api(`/api/admin/library/${kind}/${id}`, { method: 'DELETE' });
+            await loadLibraryKind(kind);
+          } catch (err) { alert(err.message); btn.disabled = false; }
+        } else if (libact === 'rename') {
+          const current = (libraryCache[kind] || []).find((x) => x.id === id);
+          const nextTitle = prompt('New title:', current?.title || '');
+          if (!nextTitle || !nextTitle.trim()) return;
+          try {
+            await api(`/api/admin/library/${kind}/${id}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ title: nextTitle.trim() })
+            });
+            await loadLibraryKind(kind);
+          } catch (err) { alert(err.message); }
+        }
+      });
+
+      document.getElementById('libSearch').addEventListener('input', () => {
+        if (activeSection !== 'templates') renderLibraryItems(activeSection);
+      });
+      document.getElementById('libCategoryFilter').addEventListener('change', () => {
+        if (activeSection !== 'templates') renderLibraryItems(activeSection);
+      });
+      document.getElementById('libRefreshBtn').addEventListener('click', () => {
+        if (activeSection !== 'templates') loadLibraryKind(activeSection);
+      });
+
+      // --- TOP NAVIGATION ---
+      document.querySelectorAll('#mainNavTabs button[data-section]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          activeSection = btn.dataset.section;
+          document.querySelectorAll('#mainNavTabs button[data-section]').forEach((b) => {
+            b.classList.toggle('active', b === btn);
+            b.classList.toggle('secondary', b !== btn);
+          });
+          if (activeSection === 'templates') {
+            document.getElementById('section-templates').classList.remove('hidden');
+            document.getElementById('section-library').classList.add('hidden');
+            await loadTemplates();
+          } else {
+            document.getElementById('section-templates').classList.add('hidden');
+            document.getElementById('section-library').classList.remove('hidden');
+            renderOrganizerForm(activeSection);
+            await loadLibraryKind(activeSection);
+          }
+        });
       });
 
       document.getElementById('refreshBtn').addEventListener('click', loadTemplates);
 
-      document.querySelectorAll('.tabs button').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          currentTab = btn.dataset.tab;
-          document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b === btn));
-          renderGrid();
-        });
+      document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errEl = document.getElementById('loginError');
+        errEl.textContent = '';
+        try {
+          await api('/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: document.getElementById('passwordInput').value })
+          });
+          showDashboard();
+          await loadTemplates();
+        } catch (err) {
+          errEl.textContent = err.message;
+        }
       });
 
-      checkSession();
+      logoutBtn.addEventListener('click', async () => {
+        await api('/api/admin/logout', { method: 'POST' }).catch(() => {});
+        showLogin();
+      });
+
+      (async () => {
+        try {
+          const me = await api('/api/admin/me');
+          if (me.authenticated) {
+            showDashboard();
+            await loadTemplates();
+          } else {
+            showLogin();
+          }
+        } catch {
+          showLogin();
+        }
+      })();
     </script>
   </body>
 </html>
