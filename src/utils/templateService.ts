@@ -376,3 +376,77 @@ export function generateSlideThumbnailDataUrl(
     return undefined;
   }
 }
+
+export type LibraryKind = 'bibles' | 'lyrics' | 'docs' | 'songs' | 'images';
+
+export interface CloudLibraryFileRef {
+  name: string;
+  url: string;
+  size?: number;
+  contentType?: string;
+}
+
+export interface CloudLibraryItem {
+  id: string;
+  kind: LibraryKind;
+  title: string;
+  category?: string;
+  subtitle?: string;
+  artist?: string;
+  language?: string;
+  abbreviation?: string;
+  description?: string;
+  blockCount?: number;
+  file?: CloudLibraryFileRef;
+  audioFile?: CloudLibraryFileRef;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/**
+ * Fetches downloadable library items (bibles, lyrics, docs, songs, images)
+ * from the signaling server / R2.
+ */
+export async function fetchCloudLibrary(
+  relayUrl: string | undefined,
+  kind: LibraryKind,
+): Promise<CloudLibraryItem[]> {
+  const base = relayUrlToHttpBase(relayUrl);
+  const res = await fetch(`${base}/api/library/${kind}`, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to load ${kind} (${res.status})`);
+  }
+  const data = await res.json();
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
+/**
+ * Downloads a binary file from the cloud library as Uint8Array.
+ */
+export async function downloadCloudFileBytes(
+  relayUrl: string | undefined,
+  fileUrl: string,
+): Promise<Uint8Array> {
+  const resolved = resolveTemplateAssetUrl(relayUrl, fileUrl);
+  if (!resolved) throw new Error('Invalid file URL');
+  const res = await fetch(resolved);
+  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/**
+ * Downloads and parses a JSON file from the cloud library.
+ */
+export async function downloadCloudFileJson<T = unknown>(
+  relayUrl: string | undefined,
+  fileUrl: string,
+): Promise<T> {
+  const resolved = resolveTemplateAssetUrl(relayUrl, fileUrl);
+  if (!resolved) throw new Error('Invalid file URL');
+  const res = await fetch(resolved, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  return (await res.json()) as T;
+}

@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Church,
   Clock,
+  CloudDownload,
   Copy,
   Download,
   Edit3,
@@ -91,6 +92,7 @@ import {
   saveUserMediaFile
 } from '../utils/mediaUpload';
 import { pingSignalingHealth } from '../utils/templateService';
+import { CloudLibraryModal } from './CloudLibraryModal';
 import { MainScreenView } from './MainScreenView';
 import { ScaledMainScreenPreview } from './ScaledMainScreenPreview';
 import { RemoteParticipantsPanel } from './RemoteParticipantsPanel';
@@ -420,6 +422,7 @@ export const OperatorConsole: React.FC = () => {
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const addMenuRef = useRef<HTMLDivElement>(null);
   const [libraryIoMenuOpen, setLibraryIoMenuOpen] = useState(false);
+  const [cloudLibraryOpen, setCloudLibraryOpen] = useState(false);
   const libraryIoMenuRef = useRef<HTMLDivElement>(null);
   const libraryImportInputRef = useRef<HTMLInputElement>(null);
   const [libraryIoNotice, setLibraryIoNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -4229,6 +4232,17 @@ export const OperatorConsole: React.FC = () => {
                           type="button"
                           onClick={() => {
                             setLibraryIoMenuOpen(false);
+                            setCloudLibraryOpen(true);
+                          }}
+                          className={MENU_ITEM_BTN_CLS}
+                        >
+                          <CloudDownload size={13} />
+                          <span>Download from Cloud...</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLibraryIoMenuOpen(false);
                             libraryImportInputRef.current?.click();
                           }}
                           className={MENU_ITEM_BTN_CLS}
@@ -6219,6 +6233,40 @@ export const OperatorConsole: React.FC = () => {
         }
         onClose={() => setLogoBuilderOpen(false)}
         onSave={(saved) => setLogoSlide({ ...saved, id: 'logo-slide-custom' })}
+      />
+
+      <CloudLibraryModal
+        open={cloudLibraryOpen}
+        signalingRelayUrl={participantSettings.signalingRelayUrl}
+        onClose={() => setCloudLibraryOpen(false)}
+        onImportLibraryItems={(imported) => {
+          setLibrary((prev) => {
+            const existingIds = new Set(prev.map((it) => it.id));
+            const additions: ProgramItem[] = imported.map((it, idx) => {
+              const id =
+                it.id && !existingIds.has(it.id)
+                  ? it.id
+                  : `lib-cloud-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
+              existingIds.add(id);
+              return { ...it, id, sourceId: undefined };
+            });
+            return [...additions, ...prev];
+          });
+          setLibraryIoNotice({
+            ok: true,
+            text: `Imported ${imported.length} item${imported.length === 1 ? '' : 's'} from Cloud.`
+          });
+        }}
+        onBibleImported={async (bible) => {
+          await saveImportedBible(bible);
+          const stored = await loadImportedBibles();
+          biblesRef.current = stored;
+          publishBibleSyncBundle(stored);
+          setLibraryIoNotice({ ok: true, text: `Imported Bible "${bible.title}".` });
+        }}
+        onMediaSaved={(_kind, title) => {
+          setLibraryIoNotice({ ok: true, text: `Saved "${title}" locally.` });
+        }}
       />
 
       {/* Program Add Modal (New Slide / Library / Biblical References) */}
