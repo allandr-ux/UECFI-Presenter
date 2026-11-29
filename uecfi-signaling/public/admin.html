@@ -506,9 +506,13 @@
             }
           });
           if (books.length === 0) throw new Error('No Bible books found in USFX XML file.');
+          const injectedTitle = root.querySelector(':scope > title')?.textContent?.trim();
+          const langName = root.querySelector(':scope > language')?.textContent?.trim();
           const langCode = root.querySelector(':scope > languageCode')?.textContent?.trim() || '';
-          const title = String(fallbackName || 'Imported Bible').replace(/\.xml$/i, '');
-          return { title, language: langCode, copyright: undefined, books };
+          const abbr = root.querySelector(':scope > abbreviation')?.textContent?.trim() || '';
+          const copyright = root.querySelector(':scope > copyright')?.textContent?.trim() || undefined;
+          const title = injectedTitle || String(fallbackName || 'Imported Bible').replace(/\.xml$/i, '');
+          return { title, language: langName || langCode, abbreviation: abbr, copyright, books };
         }
 
         const infoTitle = root.querySelector('INFORMATION > title')?.textContent?.trim();
@@ -653,6 +657,9 @@
                 }
                 if (parsedXmlBible.language && !document.getElementById('bibleLang').value) {
                   document.getElementById('bibleLang').value = parsedXmlBible.language;
+                }
+                if (parsedXmlBible.abbreviation && !document.getElementById('bibleAbbr').value) {
+                  document.getElementById('bibleAbbr').value = parsedXmlBible.abbreviation;
                 }
                 fb.className = 'tpl-meta';
                 fb.textContent = `Parsed XML: ${parsedXmlBible.books.length} books ready to convert & upload as JSON.`;

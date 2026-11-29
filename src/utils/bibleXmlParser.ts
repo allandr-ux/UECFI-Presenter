@@ -195,11 +195,15 @@ export function parseBibleXml(xmlText: string, fallbackName = 'Imported Bible'):
     if (books.length === 0) {
       throw new Error('No Bible books found in USFX XML file.');
     }
+    const injectedTitle = root.querySelector(':scope > title')?.textContent?.trim();
+    const langName = root.querySelector(':scope > language')?.textContent?.trim();
     const langCode = root.querySelector(':scope > languageCode')?.textContent?.trim();
+    const copyright = root.querySelector(':scope > copyright')?.textContent?.trim();
     const cleanFallback = fallbackName.replace(/\.xml$/i, '');
     return {
       id: `bible-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      title: langCode ? `${cleanFallback} (${langCode})` : cleanFallback,
+      title: injectedTitle || (langName || langCode ? `${cleanFallback} (${langName || langCode})` : cleanFallback),
+      ...(copyright ? { copyright } : {}),
       books
     };
   }
