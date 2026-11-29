@@ -1,11 +1,11 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Search, Settings2, Sparkles, Upload, X } from 'lucide-react';
+import { Check, CloudDownload, Pencil, Search, Settings2, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import type { BibleLayoutMode, BibleVersion, ProgramItem, SlideBlock } from '../../shared/types';
 import { useTerminology } from '../hooks/useTerminology';
 import { parseBibleXml } from '../utils/bibleXmlParser';
 import { readTextFileWithEncoding } from '../utils/textEncoding';
-import { smartSearchBooks } from '../utils/bookSearch';
-import { loadImportedBibles, saveImportedBible } from '../utils/bibleStorage';
+import { findMatchingBook, smartSearchBooks } from '../utils/bookSearch';
+import { deleteImportedBible, loadImportedBibles, saveImportedBible } from '../utils/bibleStorage';
 import { notifyBibleSettingsChanged } from '../utils/bibleVerseResolver';
 import { cn } from '../utils/cn';
 
@@ -13,6 +13,7 @@ interface BibleLibraryPanelProps {
   onProjectVerseItem: (item: ProgramItem, startBlockIndex: number) => void;
   onSelectVerseChapter?: (item: ProgramItem, highlightBlockIndex?: number) => void;
   onOpenAiSearch?: () => void;
+  onOpenCloudBibles?: () => void;
   aiSearchOpen?: boolean;
   liveVerseLabel?: string;
 }
@@ -42,6 +43,7 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
   onProjectVerseItem,
   onSelectVerseChapter,
   onOpenAiSearch,
+  onOpenCloudBibles,
   aiSearchOpen = false,
   liveVerseLabel
 }) => {
@@ -74,6 +76,9 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
   const [importError, setImportError] = useState<string | null>(null);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [renamingBibleId, setRenamingBibleId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [confirmDeleteBibleId, setConfirmDeleteBibleId] = useState<string | null>(null);
 
   useEffect(() => {
     const syncBibles = () => {
@@ -186,9 +191,24 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
     setImportSuccess(null);
     try {
       const text = await readTextFileWithEncoding(file, { checkXmlProlog: true });
-      const parsed = parseBibleXml(text, file.name);
+      let parsed: BibleVersion;
+      if (/\.json$/i.test(file.name) || text.trimStart().startsWith('{')) {
+        const raw = JSON.parse(text) as Partial<BibleVersion>;
+        if (!raw || !Array.isArray(raw.books) || raw.books.length === 0) {
+          throw new Error('Invalid Bible JSON file.');
+        }
+        parsed = {
+          id: raw.id || `bible-${Date.now()}`,
+          title: raw.title || file.name.replace(/\.json$/i, ''),
+          ...(raw.copyright ? { copyright: raw.copyright } : {}),
+          books: raw.books
+        };
+      } else {
+        parsed = parseBibleXml(text, file.name);
+      }
       await saveImportedBible(parsed);
       setBibles((prev) => [...prev.filter((b) => b.id !== parsed.id), parsed]);
+      window.dispatchEvent(new Event('uecfi:bibles-updated'));
       if (!primaryId) {
         setPrimaryId(parsed.id);
         setBookIndex(0);
@@ -215,9 +235,7 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
 
     // Match secondary book by name first, then by canonical book index (supports multilingual Bibles)
     const secBook = secondaryBible
-      ? secondaryBible.books.find(
-          (b) => b.name.toLowerCase() === targetBook.name.toLowerCase()
-        ) ?? secondaryBible.books[targetBookIdx]
+      ? findMatchingBook(targetBook, targetBookIdx, books.length, secondaryBible.books) ?? null
       : null;
 
     const secChapter = secBook?.chapters.find((c) => c.number === targetChapter.number);
@@ -452,18 +470,33 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".xml,text/xml,application/xml"
+              accept=".xml,.json,text/xml,application/xml,application/json"
               onChange={handleImportFile}
               className="hidden"
             />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-accent bg-blue-500/16 px-3 py-[9px] text-[0.84rem] font-semibold transition-colors hover:bg-blue-500/24"
-            >
-              <Upload size={15} />
-              {t.bible.importXml}
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-accent bg-blue-500/16 px-3 py-[9px] text-[0.82rem] font-semibold transition-colors hover:bg-blue-500/24"
+              >
+                <Upload size={15} />
+                {t.bible.importXml}
+              </button>
+              {onOpenCloudBibles && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    onOpenCloudBibles();
+                  }}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-violet-500/45 bg-violet-600/20 px-3 py-[9px] text-[0.82rem] font-semibold text-violet-200 transition-colors hover:bg-violet-600/35"
+                >
+                  <CloudDownload size={15} />
+                  Cloud Bibles
+                </button>
+              )}
+            </div>
             {importError && (
               <div className="mt-1.5 text-[0.76rem] text-red-400">
                 {importError}
@@ -544,6 +577,119 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
               </div>
             </div>
           )}
+
+          <div className="flex flex-col gap-1.5 border-t border-subtle pt-3">
+            <span className="text-[0.75rem] font-semibold text-text-secondary">
+              Installed Bibles ({bibles.length})
+            </span>
+            {bibles.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-subtle p-3 text-center text-[0.76rem] text-text-muted">
+                No Bibles installed yet. Import an XML/JSON file or download from Cloud.
+              </div>
+            ) : (
+              <div className="flex max-h-[180px] flex-col gap-1.5 overflow-y-auto pr-0.5">
+                {bibles.map((b) => {
+                  const isRenaming = renamingBibleId === b.id;
+                  const isConfirmingDel = confirmDeleteBibleId === b.id;
+                  return (
+                    <div
+                      key={b.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-subtle bg-app px-2.5 py-2"
+                    >
+                      {isRenaming ? (
+                        <div className="flex flex-1 items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            className="min-w-0 flex-1 rounded border border-accent bg-panel px-2 py-1 text-[0.8rem] text-text-primary outline-none"
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const nextTitle = renameDraft.trim();
+                              if (!nextTitle) return;
+                              const updated = { ...b, title: nextTitle };
+                              await saveImportedBible(updated);
+                              setBibles((prev) => prev.map((x) => (x.id === b.id ? updated : x)));
+                              setRenamingBibleId(null);
+                              window.dispatchEvent(new Event('uecfi:bibles-updated'));
+                            }}
+                            title="Save name"
+                            className="inline-flex cursor-pointer items-center rounded border-0 bg-emerald-600 p-1.5 text-white hover:bg-emerald-500"
+                          >
+                            <Check size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRenamingBibleId(null)}
+                            title="Cancel"
+                            className="inline-flex cursor-pointer items-center rounded border border-subtle bg-transparent p-1.5 text-text-secondary hover:bg-hover"
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[0.82rem] font-semibold text-text-primary">
+                              {b.title}
+                            </div>
+                            <div className="text-[0.7rem] text-text-muted">
+                              {b.books?.length || 0} books
+                              {b.id === primaryId ? ' • Primary' : ''}
+                              {b.id === secondaryId ? ' • Secondary' : ''}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteBibleId(null);
+                                setRenamingBibleId(b.id);
+                                setRenameDraft(b.title);
+                              }}
+                              title="Rename Bible"
+                              className="inline-flex cursor-pointer items-center rounded border border-subtle bg-panel-elevated p-1.5 text-text-secondary hover:bg-hover hover:text-text-primary"
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            {isConfirmingDel ? (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await deleteImportedBible(b.id);
+                                  const remaining = bibles.filter((x) => x.id !== b.id);
+                                  setBibles(remaining);
+                                  if (primaryId === b.id) setPrimaryId(remaining[0]?.id ?? '');
+                                  if (secondaryId === b.id) setSecondaryId('');
+                                  setConfirmDeleteBibleId(null);
+                                  window.dispatchEvent(new Event('uecfi:bibles-updated'));
+                                }}
+                                className="cursor-pointer rounded border-0 bg-rose-600 px-2 py-1 text-[0.72rem] font-semibold text-white hover:bg-rose-500"
+                              >
+                                Confirm
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteBibleId(b.id)}
+                                title="Delete Bible"
+                                className="inline-flex cursor-pointer items-center rounded border border-subtle bg-panel-elevated p-1.5 text-rose-300 hover:bg-rose-950/60"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </dialog>
     </div>

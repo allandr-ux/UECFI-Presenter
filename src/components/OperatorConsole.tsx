@@ -91,7 +91,7 @@ import {
   restoreBundledMediaOnImport,
   saveUserMediaFile
 } from '../utils/mediaUpload';
-import { pingSignalingHealth } from '../utils/templateService';
+import { pingSignalingHealth, type LibraryKind } from '../utils/templateService';
 import { CloudLibraryModal } from './CloudLibraryModal';
 import { MainScreenView } from './MainScreenView';
 import { ScaledMainScreenPreview } from './ScaledMainScreenPreview';
@@ -423,6 +423,7 @@ export const OperatorConsole: React.FC = () => {
   const addMenuRef = useRef<HTMLDivElement>(null);
   const [libraryIoMenuOpen, setLibraryIoMenuOpen] = useState(false);
   const [cloudLibraryOpen, setCloudLibraryOpen] = useState(false);
+  const [cloudLibraryInitialKind, setCloudLibraryInitialKind] = useState<LibraryKind>('lyrics');
   const libraryIoMenuRef = useRef<HTMLDivElement>(null);
   const libraryImportInputRef = useRef<HTMLInputElement>(null);
   const [libraryIoNotice, setLibraryIoNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -4124,6 +4125,10 @@ export const OperatorConsole: React.FC = () => {
                 onProjectVerseItem={handleProjectVerseItem}
                 onSelectVerseChapter={handleSelectVerseChapter}
                 onOpenAiSearch={() => setCenterMode((prev) => (prev === 'search' ? 'grid' : 'search'))}
+                onOpenCloudBibles={() => {
+                  setCloudLibraryInitialKind('bibles');
+                  setCloudLibraryOpen(true);
+                }}
                 aiSearchOpen={centerMode === 'search'}
                 liveVerseLabel={
                   liveItem?.type === 'verse' && override === 'none'
@@ -4164,6 +4169,18 @@ export const OperatorConsole: React.FC = () => {
                       </button>
                     );
                   })}
+
+                  <button
+                    type="button"
+                    onClick={() => setCloudLibraryOpen(true)}
+                    title="Download Bibles, Lyrics, Docs, Songs & Images from Cloud"
+                    className={cn(
+                      CREATE_BTN_CLS,
+                      'flex-none rounded-[5px] border border-violet-500/45 bg-violet-600/20 px-2 py-[5px] font-semibold text-violet-200 hover:bg-violet-600/35'
+                    )}
+                  >
+                    <CloudDownload size={12} /> Cloud
+                  </button>
 
                   <div ref={addMenuRef} className="relative">
                     <button
@@ -4459,11 +4476,19 @@ export const OperatorConsole: React.FC = () => {
                 }
               }}
               onSelectMainDisplay={async (displayId) => {
-                await window.presenterAPI?.openMainScreen(displayId);
+                if (displayId === null) {
+                  await window.presenterAPI?.closeMainScreen();
+                } else {
+                  await window.presenterAPI?.openMainScreen(displayId);
+                }
                 await refreshDisplaysAndRemote();
               }}
               onSelectOverflowDisplay={async (displayId) => {
-                await window.presenterAPI?.openOverflowScreen(displayId);
+                if (displayId === null) {
+                  await window.presenterAPI?.closeOverflowScreen();
+                } else {
+                  await window.presenterAPI?.openOverflowScreen(displayId);
+                }
                 await refreshDisplaysAndRemote();
               }}
               hasLiveParticipants={participants.some((p) => p.status === 'live')}
@@ -6238,6 +6263,7 @@ export const OperatorConsole: React.FC = () => {
       <CloudLibraryModal
         open={cloudLibraryOpen}
         signalingRelayUrl={participantSettings.signalingRelayUrl}
+        initialKind={cloudLibraryInitialKind}
         onClose={() => setCloudLibraryOpen(false)}
         onImportLibraryItems={(imported) => {
           setLibrary((prev) => {
@@ -6262,6 +6288,7 @@ export const OperatorConsole: React.FC = () => {
           const stored = await loadImportedBibles();
           biblesRef.current = stored;
           publishBibleSyncBundle(stored);
+          window.dispatchEvent(new Event('uecfi:bibles-updated'));
           setLibraryIoNotice({ ok: true, text: `Imported Bible "${bible.title}".` });
         }}
         onMediaSaved={(_kind, title) => {

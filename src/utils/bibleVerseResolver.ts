@@ -1,4 +1,5 @@
 import type { BibleLayoutMode, BibleVersion, ProgramItem } from '../../shared/types';
+import { findMatchingBook } from './bookSearch';
 
 const PRIMARY_BIBLE_KEY = 'uecfi_bible_primary_id';
 const SECONDARY_BIBLE_KEY = 'uecfi_bible_secondary_id';
@@ -51,7 +52,9 @@ export function resolveVerseItemWithActiveBibles(
     const verse = chap?.verses.find((v) => v.number === ref.verseNum);
     if (!book || !chap || !verse) return block;
 
-    const secBook = secondaryBible ? secondaryBible.books[ref.bookIndex] : null;
+    const secBook = secondaryBible
+      ? findMatchingBook(book, ref.bookIndex, primaryBible.books.length, secondaryBible.books) ?? null
+      : null;
     const secChap = secBook?.chapters.find((c) => c.number === ref.chapterNum);
     const secVerse = secChap?.verses.find((v) => v.number === ref.verseNum);
 

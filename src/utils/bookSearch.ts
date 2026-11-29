@@ -1,4 +1,5 @@
 import type { BibleBook, BibleVersion } from '../../shared/types';
+import { CANONICAL_BIBLE_BOOKS } from './bibleXmlParser';
 
 /**
  * Canonical 66-book aliases (English, common abbreviations, Tagalog/Kapampangan variants)
@@ -153,6 +154,45 @@ export interface RankedBook {
   score: number;
 }
 
+const CODE_TO_CANONICAL_IDX = new Map(CANONICAL_BIBLE_BOOKS.map((b, i) => [b.code, i]));
+
+/**
+ * Matches a book across Bibles by canonical USFM code first, then englishName, then localized name.
+ * Falls back to array index only when both Bibles contain all 66 canonical books.
+ */
+export function findMatchingBook(
+  targetBook: BibleBook | undefined,
+  targetBookIdx: number,
+  sourceBooksCount: number,
+  candidateBooks: BibleBook[]
+): BibleBook | undefined {
+  if (!targetBook || candidateBooks.length === 0) return undefined;
+  if (targetBook.code) {
+    const byCode = candidateBooks.find((b) => b.code && b.code === targetBook.code);
+    if (byCode) return byCode;
+  }
+  const targetEng = targetBook.englishName?.toLowerCase();
+  if (targetEng) {
+    const byEng = candidateBooks.find(
+      (b) =>
+        (b.englishName && b.englishName.toLowerCase() === targetEng) ||
+        b.name.toLowerCase() === targetEng
+    );
+    if (byEng) return byEng;
+  }
+  const targetName = targetBook.name.toLowerCase();
+  const byName = candidateBooks.find(
+    (b) =>
+      b.name.toLowerCase() === targetName ||
+      (b.englishName && b.englishName.toLowerCase() === targetName)
+  );
+  if (byName) return byName;
+  if (sourceBooksCount === 66 && candidateBooks.length === 66) {
+    return candidateBooks[targetBookIdx];
+  }
+  return undefined;
+}
+
 /**
  * Ranks Bible books using prefix, word, abbreviation/subsequence, typo tolerance,
  * all loaded XML Bible translations, and canonical multilingual aliases.
@@ -175,9 +215,22 @@ export function smartSearchBooks(
   books.forEach((book, idx) => {
     let best = scoreTarget(qNorm, qCompact, book.name);
 
+    if (book.englishName) {
+      const engScore = scoreTarget(qNorm, qCompact, book.englishName);
+      if (engScore > best) {
+        best = engScore - 1;
+      }
+    }
+    if (book.code) {
+      const codeScore = scoreTarget(qNorm, qCompact, book.code);
+      if (codeScore > best) {
+        best = codeScore - 3;
+      }
+    }
+
     // Also match against the corresponding book name in every loaded XML Bible
     for (const otherBible of allBibles) {
-      const otherBook = otherBible.books[idx];
+      const otherBook = findMatchingBook(book, idx, books.length, otherBible.books);
       if (otherBook) {
         const otherScore = scoreTarget(qNorm, qCompact, otherBook.name);
         if (otherScore > best) {
@@ -186,8 +239,14 @@ export function smartSearchBooks(
       }
     }
 
-    if (hasCanonical66 && CANONICAL_ALIASES[idx]) {
-      for (const alias of CANONICAL_ALIASES[idx]) {
+    const canonicalIdx =
+      book.code && CODE_TO_CANONICAL_IDX.has(book.code)
+        ? CODE_TO_CANONICAL_IDX.get(book.code)!
+        : hasCanonical66
+          ? idx
+          : -1;
+    if (canonicalIdx >= 0 && CANONICAL_ALIASES[canonicalIdx]) {
+      for (const alias of CANONICAL_ALIASES[canonicalIdx]) {
         const aliasScore = scoreTarget(qNorm, qCompact, alias);
         if (aliasScore > best) {
           best = aliasScore - 5; // Slightly prefer direct book-name match on ties

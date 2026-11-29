@@ -48,6 +48,8 @@ export interface BibleChapter {
 
 export interface BibleBook {
   name: string;
+  englishName?: string;
+  code?: string;
   chapters: BibleChapter[];
 }
 

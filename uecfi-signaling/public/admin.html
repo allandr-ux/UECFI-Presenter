@@ -336,7 +336,11 @@
       // --- TEMPLATES MODERATION ---
       async function loadTemplates() {
         const data = await api('/api/admin/templates');
-        allTemplates = data.templates || { pending: [], approved: [], rejected: [] };
+        allTemplates = data.templates || {
+          pending: data.pending || [],
+          approved: data.approved || [],
+          rejected: data.rejected || []
+        };
         storageBadge.textContent = `Storage: ${String(data.storageMode || '').toUpperCase()}`;
         document.getElementById('count-pending').textContent = allTemplates.pending.length;
         document.getElementById('count-approved').textContent = allTemplates.approved.length;
@@ -409,6 +413,179 @@
       });
 
       // --- LIBRARY ORGANIZERS ---
+      const CANONICAL_BIBLE_BOOKS = [
+        ['GEN','Genesis'],['EXO','Exodus'],['LEV','Leviticus'],['NUM','Numbers'],['DEU','Deuteronomy'],
+        ['JOS','Joshua'],['JDG','Judges'],['RUT','Ruth'],['1SA','1 Samuel'],['2SA','2 Samuel'],
+        ['1KI','1 Kings'],['2KI','2 Kings'],['1CH','1 Chronicles'],['2CH','2 Chronicles'],['EZR','Ezra'],
+        ['NEH','Nehemiah'],['EST','Esther'],['JOB','Job'],['PSA','Psalms'],['PRO','Proverbs'],
+        ['ECC','Ecclesiastes'],['SNG','Song of Solomon'],['ISA','Isaiah'],['JER','Jeremiah'],['LAM','Lamentations'],
+        ['EZK','Ezekiel'],['DAN','Daniel'],['HOS','Hosea'],['JOL','Joel'],['AMO','Amos'],
+        ['OBA','Obadiah'],['JON','Jonah'],['MIC','Micah'],['NAM','Nahum'],['HAB','Habakkuk'],
+        ['ZEP','Zephaniah'],['HAG','Haggai'],['ZEC','Zechariah'],['MAL','Malachi'],['MAT','Matthew'],
+        ['MRK','Mark'],['LUK','Luke'],['JHN','John'],['ACT','Acts'],['ROM','Romans'],
+        ['1CO','1 Corinthians'],['2CO','2 Corinthians'],['GAL','Galatians'],['EPH','Ephesians'],['PHP','Philippians'],
+        ['COL','Colossians'],['1TH','1 Thessalonians'],['2TH','2 Thessalonians'],['1TI','1 Timothy'],['2TI','2 Timothy'],
+        ['TIT','Titus'],['PHM','Philemon'],['HEB','Hebrews'],['JAS','James'],['1PE','1 Peter'],
+        ['2PE','2 Peter'],['1JN','1 John'],['2JN','2 John'],['3JN','3 John'],['JUD','Jude'],['REV','Revelation']
+      ].map(([code, englishName]) => ({ code, englishName }));
+      const BIBLE_BY_CODE = new Map(CANONICAL_BIBLE_BOOKS.map((b) => [b.code, b]));
+      const BIBLE_BY_ENG = new Map(CANONICAL_BIBLE_BOOKS.map((b) => [b.englishName.toLowerCase(), b]));
+      const USFX_SKIP_TAGS = new Set(['id','ide','rem','h','toc','s','ms','mr','sr','r','d','f','fe','x','fig']);
+
+      function resolveCanonicalBook(name, fallbackIdx) {
+        const norm = String(name || '').trim().toLowerCase().replace(/^psalm$/, 'psalms').replace(/^song of songs$/, 'song of solomon');
+        if (BIBLE_BY_ENG.has(norm)) return BIBLE_BY_ENG.get(norm);
+        if (typeof fallbackIdx === 'number' && CANONICAL_BIBLE_BOOKS[fallbackIdx]) return CANONICAL_BIBLE_BOOKS[fallbackIdx];
+        return null;
+      }
+
+      function parseBibleXmlInAdmin(xmlText, fallbackName) {
+        const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+        if (doc.querySelector('parsererror')) {
+          throw new Error('Invalid Bible XML file.');
+        }
+        const root = doc.documentElement;
+        const rootTag = root.tagName.toLowerCase();
+
+        if (rootTag === 'usfx') {
+          const books = [];
+          root.querySelectorAll(':scope > book').forEach((bookEl) => {
+            const code = (bookEl.getAttribute('id') || '').trim().toUpperCase();
+            const canonical = BIBLE_BY_CODE.get(code);
+            const localizedName =
+              bookEl.querySelector(':scope > h')?.textContent?.trim() ||
+              bookEl.querySelector(':scope > toc[level="2"]')?.textContent?.trim() ||
+              canonical?.englishName ||
+              code;
+            if (!localizedName) return;
+            const chapters = [];
+            let curChap = null;
+            let curVerse = null;
+            let chunks = [];
+            const flush = () => {
+              if (curChap && curVerse !== null) {
+                const text = chunks.join('').replace(/\s+/g, ' ').trim();
+                if (text) curChap.verses.push({ number: curVerse, text });
+              }
+              curVerse = null;
+              chunks = [];
+            };
+            const walk = (node) => {
+              if (node.nodeType === 3) {
+                if (curVerse !== null) chunks.push(node.textContent || '');
+                return;
+              }
+              if (node.nodeType !== 1) return;
+              const tag = node.tagName.toLowerCase();
+              if (tag === 'c') {
+                flush();
+                const n = Number.parseInt(node.getAttribute('id') || '1', 10);
+                if (Number.isFinite(n) && n > 0) { curChap = { number: n, verses: [] }; chapters.push(curChap); }
+                return;
+              }
+              if (tag === 'v') {
+                flush();
+                const n = Number.parseInt(node.getAttribute('id') || '1', 10);
+                if (Number.isFinite(n) && n > 0) { curVerse = n; chunks = []; }
+                return;
+              }
+              if (tag === 've') { flush(); return; }
+              if (USFX_SKIP_TAGS.has(tag)) return;
+              for (let i = 0; i < node.childNodes.length; i += 1) walk(node.childNodes[i]);
+              if ((tag === 'p' || tag === 'q' || tag === 'li') && curVerse !== null) chunks.push(' ');
+            };
+            for (let i = 0; i < bookEl.childNodes.length; i += 1) walk(bookEl.childNodes[i]);
+            flush();
+            const nonEmpty = chapters.filter((c) => c.verses.length > 0);
+            if (nonEmpty.length > 0) {
+              books.push({
+                name: localizedName,
+                ...(canonical ? { englishName: canonical.englishName, code: canonical.code } : code ? { code } : {}),
+                chapters: nonEmpty
+              });
+            }
+          });
+          if (books.length === 0) throw new Error('No Bible books found in USFX XML file.');
+          const langCode = root.querySelector(':scope > languageCode')?.textContent?.trim() || '';
+          const title = String(fallbackName || 'Imported Bible').replace(/\.xml$/i, '');
+          return { title, language: langCode, copyright: undefined, books };
+        }
+
+        const infoTitle = root.querySelector('INFORMATION > title')?.textContent?.trim();
+        const infoLang = root.querySelector('INFORMATION > language')?.textContent?.trim();
+        const infoRights =
+          root.querySelector('INFORMATION > rights')?.textContent?.trim() ||
+          root.querySelector(':scope > copyright')?.textContent?.trim();
+        const titleEl = root.querySelector(':scope > title') || root.querySelector(':scope > fname');
+        const title =
+          infoTitle ||
+          titleEl?.textContent?.trim() ||
+          root.getAttribute('biblename')?.trim() ||
+          String(fallbackName || 'Imported Bible').replace(/\.xml$/i, '');
+
+        const books = [];
+        const bNodes = root.querySelectorAll(':scope > b');
+        if (bNodes.length > 0) {
+          bNodes.forEach((bNode, idx) => {
+            const bookName = bNode.getAttribute('n')?.trim() || 'Unknown Book';
+            const chapters = [];
+            bNode.querySelectorAll(':scope > c').forEach((cNode) => {
+              const chapterNum = Number.parseInt(cNode.getAttribute('n') || '1', 10);
+              const verses = [];
+              cNode.querySelectorAll(':scope > v').forEach((vNode) => {
+                const verseNum = Number.parseInt(vNode.getAttribute('n') || '1', 10);
+                const text = (vNode.textContent || '').replace(/\s+/g, ' ').trim();
+                if (text) verses.push({ number: verseNum, text });
+              });
+              if (verses.length > 0) chapters.push({ number: chapterNum, verses });
+            });
+            if (chapters.length > 0) {
+              const canonical = resolveCanonicalBook(bookName, bNodes.length === 66 ? idx : undefined);
+              books.push({
+                name: bookName,
+                ...(canonical ? { englishName: canonical.englishName, code: canonical.code } : {}),
+                chapters
+              });
+            }
+          });
+        } else {
+          root.querySelectorAll('BIBLEBOOK').forEach((bNode) => {
+            const bNumber = Number.parseInt(bNode.getAttribute('bnumber') || '', 10);
+            const canonical =
+              Number.isFinite(bNumber) && bNumber >= 1 && bNumber <= 66
+                ? CANONICAL_BIBLE_BOOKS[bNumber - 1]
+                : undefined;
+            const bookName =
+              bNode.getAttribute('bname')?.trim() ||
+              bNode.getAttribute('bsname')?.trim() ||
+              canonical?.englishName ||
+              `Book ${bNode.getAttribute('bnumber') || ''}`;
+            const chapters = [];
+            bNode.querySelectorAll('CHAPTER').forEach((cNode) => {
+              const chapterNum = Number.parseInt(cNode.getAttribute('cnumber') || '1', 10);
+              const verses = [];
+              cNode.querySelectorAll('VERS').forEach((vNode) => {
+                const verseNum = Number.parseInt(vNode.getAttribute('vnumber') || '1', 10);
+                const text = (vNode.textContent || '').replace(/\s+/g, ' ').trim();
+                if (text) verses.push({ number: verseNum, text });
+              });
+              if (verses.length > 0) chapters.push({ number: chapterNum, verses });
+            });
+            if (chapters.length > 0) {
+              books.push({
+                name: bookName,
+                ...(canonical ? { englishName: canonical.englishName, code: canonical.code } : {}),
+                chapters
+              });
+            }
+          });
+        }
+        if (books.length === 0) {
+          throw new Error('No Bible books found in XML file.');
+        }
+        return { title, language: infoLang || '', copyright: infoRights || undefined, books };
+      }
+
       function parseLyricsTextToBlocks(rawText) {
         const text = String(rawText || '').replace(/\r\n/g, '\n').trim();
         if (!text) return [];
@@ -449,26 +626,47 @@
         const box = document.getElementById('organizerCard');
         if (kind === 'bibles') {
           box.innerHTML = `
-            <h3 style="margin:0 0 12px;">Bible Organizer — Upload Bible JSON</h3>
+            <h3 style="margin:0 0 12px;">Bible Organizer — Upload Bible (.xml or .json)</h3>
             <div class="form-grid">
-              <div class="field"><label>Bible JSON File (.json)</label><input id="bibleFileInput" type="file" accept=".json,application/json" /></div>
-              <div class="field"><label>Title</label><input id="bibleTitle" type="text" placeholder="e.g. Magandang Balita Biblia" /></div>
-              <div class="field"><label>Abbreviation</label><input id="bibleAbbr" type="text" placeholder="e.g. MBB" /></div>
+              <div class="field"><label>Bible File (.xml or .json)</label><input id="bibleFileInput" type="file" accept=".xml,.json,text/xml,application/xml,application/json" /></div>
+              <div class="field"><label>Title</label><input id="bibleTitle" type="text" placeholder="e.g. Ang Dating Biblia (1905)" /></div>
+              <div class="field"><label>Abbreviation</label><input id="bibleAbbr" type="text" placeholder="e.g. ADB" /></div>
               <div class="field"><label>Language</label><input id="bibleLang" type="text" placeholder="e.g. Tagalog" /></div>
             </div>
             <div class="field" style="margin-bottom:12px;"><label>Description (optional)</label><input id="bibleDesc" type="text" placeholder="Notes or translation details" /></div>
             <button id="bibleUploadBtn">Upload Bible to R2</button>
             <div id="orgFeedback"></div>
           `;
+          let parsedXmlBible = null;
           document.getElementById('bibleFileInput').addEventListener('change', async (e) => {
             const f = e.target.files[0];
+            parsedXmlBible = null;
             if (!f) return;
+            const fb = document.getElementById('orgFeedback');
+            fb.textContent = '';
             try {
-              const parsed = JSON.parse(await f.text());
-              if (parsed.name && !document.getElementById('bibleTitle').value) document.getElementById('bibleTitle').value = parsed.name;
-              if (parsed.abbreviation && !document.getElementById('bibleAbbr').value) document.getElementById('bibleAbbr').value = parsed.abbreviation;
-              if (parsed.language && !document.getElementById('bibleLang').value) document.getElementById('bibleLang').value = parsed.language;
-            } catch {}
+              const text = await f.text();
+              if (/\.xml$/i.test(f.name) || text.trimStart().startsWith('<')) {
+                parsedXmlBible = parseBibleXmlInAdmin(text, f.name);
+                if (parsedXmlBible.title && !document.getElementById('bibleTitle').value) {
+                  document.getElementById('bibleTitle').value = parsedXmlBible.title;
+                }
+                if (parsedXmlBible.language && !document.getElementById('bibleLang').value) {
+                  document.getElementById('bibleLang').value = parsedXmlBible.language;
+                }
+                fb.className = 'tpl-meta';
+                fb.textContent = `Parsed XML: ${parsedXmlBible.books.length} books ready to convert & upload as JSON.`;
+              } else {
+                const parsed = JSON.parse(text);
+                const detectedTitle = parsed.title || parsed.name;
+                if (detectedTitle && !document.getElementById('bibleTitle').value) document.getElementById('bibleTitle').value = detectedTitle;
+                if (parsed.abbreviation && !document.getElementById('bibleAbbr').value) document.getElementById('bibleAbbr').value = parsed.abbreviation;
+                if (parsed.language && !document.getElementById('bibleLang').value) document.getElementById('bibleLang').value = parsed.language;
+              }
+            } catch (err) {
+              fb.className = 'error';
+              fb.textContent = err.message || 'Could not parse Bible file.';
+            }
           });
           document.getElementById('bibleUploadBtn').addEventListener('click', async () => {
             const f = document.getElementById('bibleFileInput').files[0];
@@ -477,12 +675,25 @@
             const lang = document.getElementById('bibleLang').value.trim();
             const desc = document.getElementById('bibleDesc').value.trim();
             const fb = document.getElementById('orgFeedback');
-            if (!f || !title) { fb.className = 'error'; fb.textContent = 'Select a .json file and enter a title.'; return; }
+            if (!f || !title) { fb.className = 'error'; fb.textContent = 'Select a .xml or .json file and enter a title.'; return; }
             const btn = document.getElementById('bibleUploadBtn');
             btn.disabled = true; fb.className = 'tpl-meta'; fb.textContent = 'Uploading...';
             try {
               const itemId = uid('bib');
-              const up = await uploadLibraryFile('bibles', itemId, f, f.name, 'application/json');
+              let uploadBlob = f;
+              let uploadName = f.name;
+              if (parsedXmlBible) {
+                const jsonPayload = {
+                  id: itemId,
+                  title,
+                  ...(parsedXmlBible.copyright ? { copyright: parsedXmlBible.copyright } : {}),
+                  books: parsedXmlBible.books
+                };
+                uploadBlob = new Blob([JSON.stringify(jsonPayload)], { type: 'application/json' });
+                const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || itemId;
+                uploadName = `${slug}.json`;
+              }
+              const up = await uploadLibraryFile('bibles', itemId, uploadBlob, uploadName, 'application/json');
               await api('/api/admin/library/bibles', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

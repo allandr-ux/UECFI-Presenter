@@ -361,13 +361,14 @@ function registerIpcHandlers() {
     const displays = screen.getAllDisplays();
     const primary = screen.getPrimaryDisplay();
     const target = getTargetDisplay();
+    const mainIsOpen = Boolean(mainScreenWindow && !mainScreenWindow.isDestroyed());
 
     return displays.map((d, idx) => ({
       id: d.id,
       label: d.label || `Display ${idx + 1}`,
       bounds: d.bounds,
       isPrimary: d.id === primary.id,
-      isMainScreen: d.id === target.id
+      isMainScreen: mainIsOpen ? d.id === target.id : d.id === selectedMainDisplayId
     }));
   });
 
@@ -376,6 +377,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('mainScreen:close', () => {
+    selectedMainDisplayId = null;
     if (mainScreenWindow && !mainScreenWindow.isDestroyed()) {
       mainScreenWindow.close();
       mainScreenWindow = null;

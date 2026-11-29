@@ -38,8 +38,8 @@ interface DisplaySetupModalProps {
   participantSettings?: ParticipantNetworkSettings;
   onSaveParticipantSettings?: (settings: ParticipantNetworkSettings) => void;
   onRefreshDisplays: () => void;
-  onSelectMainDisplay: (displayId: number) => void;
-  onSelectOverflowDisplay?: (displayId: number) => void;
+  onSelectMainDisplay: (displayId: number | null) => Promise<void> | void;
+  onSelectOverflowDisplay?: (displayId: number | null) => Promise<void> | void;
   onRegenerateRemotePin?: () => void;
   // Green Room (Return Feed & Whisper) settings
   hasLiveParticipants?: boolean;
@@ -274,7 +274,18 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                           <div className="mt-0.5 flex gap-1.5">
                             <button
                               type="button"
-                              onClick={() => onSelectMainDisplay(d.id)}
+                              title={d.isMainScreen ? 'Click to unset Main' : 'Set as Main'}
+                              onClick={async () => {
+                                if (d.isMainScreen) {
+                                  await onSelectMainDisplay(null);
+                                  return;
+                                }
+                                if (isOverflow) {
+                                  setAssignedOverflowDisplayId(null);
+                                  await onSelectOverflowDisplay?.(null);
+                                }
+                                await onSelectMainDisplay(d.id);
+                              }}
                               className={cn(
                                 'flex-1 rounded-[7px] border px-2 py-[5px] text-[0.74rem] font-semibold transition-colors',
                                 d.isMainScreen
@@ -287,9 +298,18 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                             {onSelectOverflowDisplay && (
                               <button
                                 type="button"
-                                onClick={() => {
+                                title={isOverflow ? 'Click to unset Overflow' : 'Set as Overflow'}
+                                onClick={async () => {
+                                  if (isOverflow) {
+                                    setAssignedOverflowDisplayId(null);
+                                    await onSelectOverflowDisplay(null);
+                                    return;
+                                  }
+                                  if (d.isMainScreen) {
+                                    await onSelectMainDisplay(null);
+                                  }
                                   setAssignedOverflowDisplayId(d.id);
-                                  onSelectOverflowDisplay(d.id);
+                                  await onSelectOverflowDisplay(d.id);
                                 }}
                                 className={cn(
                                   'flex-1 rounded-[7px] border px-2 py-[5px] text-[0.74rem] font-semibold transition-colors',
