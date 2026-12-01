@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CanvasThreeDConfig } from '../../shared/types';
 
 export const DEFAULT_THREE_D_CONFIG: CanvasThreeDConfig = {
@@ -69,17 +70,39 @@ function simplifyClosedLoop(points: Point2D[], epsilon: number): Point2D[] {
   return [...firstHalf.slice(0, -1), ...secondHalf.slice(0, -1)];
 }
 
-/** Chaikin corner-cutting passes to turn polygonal contours into smooth curves. */
+/**
+ * Angle-preserving Chaikin smoothing: smooths curved/staircase segments while
+ * keeping sharp corners and acute tips intact.
+ */
 function smoothClosedLoop(points: Point2D[], passes = 2): Point2D[] {
   let pts = points;
+  const cornerCosThreshold = 0.78; // ~38 deg turn or sharper stays crisp
   for (let pass = 0; pass < passes; pass++) {
-    if (pts.length < 3) break;
+    const n = pts.length;
+    if (n < 3) break;
     const next: Point2D[] = [];
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i];
-      const b = pts[(i + 1) % pts.length];
-      next.push({ x: 0.75 * a.x + 0.25 * b.x, y: 0.75 * a.y + 0.25 * b.y });
-      next.push({ x: 0.25 * a.x + 0.75 * b.x, y: 0.25 * a.y + 0.75 * b.y });
+    for (let i = 0; i < n; i++) {
+      const prev = pts[(i - 1 + n) % n];
+      const curr = pts[i];
+      const nxt = pts[(i + 1) % n];
+
+      const dx1 = curr.x - prev.x;
+      const dy1 = curr.y - prev.y;
+      const dx2 = nxt.x - curr.x;
+      const dy2 = nxt.y - curr.y;
+      const len1 = Math.hypot(dx1, dy1);
+      const len2 = Math.hypot(dx2, dy2);
+
+      if (len1 > 1e-6 && len2 > 1e-6) {
+        const cosTheta = (dx1 * dx2 + dy1 * dy2) / (len1 * len2);
+        if (cosTheta < cornerCosThreshold) {
+          next.push(curr);
+          continue;
+        }
+      }
+
+      next.push({ x: 0.25 * prev.x + 0.75 * curr.x, y: 0.25 * prev.y + 0.75 * curr.y });
+      next.push({ x: 0.75 * curr.x + 0.25 * nxt.x, y: 0.75 * curr.y + 0.25 * nxt.y });
     }
     pts = next;
   }
@@ -116,7 +139,7 @@ function pointInPolygon(p: Point2D, poly: Point2D[]): boolean {
 function buildShapesFromImage(
   img: HTMLImageElement
 ): { shapes: THREE.Shape[]; halfW: number; halfH: number } {
-  const maxGrid = 180;
+  const maxGrid = 320;
   const natW = Math.max(1, img.naturalWidth || 100);
   const natH = Math.max(1, img.naturalHeight || 100);
   const scale = Math.min(1, maxGrid / Math.max(natW, natH));
@@ -163,7 +186,7 @@ function buildShapesFromImage(
   const solid = new Uint8Array(pw * ph);
   let solidCount = 0;
   for (let i = 0; i < pw * ph; i++) {
-    if (data[i * 4 + 3] >= 64) {
+    if (data[i * 4 + 3] >= 24) {
       solid[i] = 1;
       solidCount++;
     }
@@ -255,12 +278,13 @@ function buildShapesFromImage(
   const outers: { pts: Point2D[]; area: number; shape: THREE.Shape }[] = [];
   const holes: { pts: Point2D[]; area: number }[] = [];
 
+  const areaScale = Math.max(0.25, (gw * gh) / (180 * 180));
   for (const rawLoop of loops) {
-    const simplified = simplifyClosedLoop(rawLoop, 1.35);
+    const simplified = simplifyClosedLoop(rawLoop, 0.4);
     if (simplified.length < 3) continue;
     const area = signedArea(simplified);
-    const minArea = area > 0 ? 24 : 75;
-    if (Math.abs(area) < minArea) continue; // Ignore tiny alpha speckles & noisy pinholes
+    const minArea = area > 0 ? Math.max(4, 6 * areaScale) : 40 * areaScale;
+    if (Math.abs(area) < minArea) continue; // Ignore tiny 1-2px alpha speckles & noisy pinholes
     const smoothed = smoothClosedLoop(simplified, 2);
     const worldPts = smoothed.map(toWorld);
     if (area > 0) {
@@ -426,7 +450,7 @@ export const CanvasThreeDObject: React.FC<CanvasThreeDObjectProps> = ({
       return;
     }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
@@ -483,8 +507,8 @@ export const CanvasThreeDObject: React.FC<CanvasThreeDObjectProps> = ({
         bevelEnabled: bevelSize > 0.001,
         bevelThickness: bevelSize,
         bevelSize,
-        bevelSegments: bevelSize > 0.001 ? 3 : 1,
-        curveSegments: 8
+        bevelSegments: bevelSize > 0.001 ? 6 : 1,
+        curveSegments: 16
       });
 
       // Center extrusion depth around Z = 0
@@ -501,7 +525,7 @@ export const CanvasThreeDObject: React.FC<CanvasThreeDObjectProps> = ({
         uvAttr.setXY(i, flipX ? 1 - u : u, flipY ? 1 - v : v);
       }
       uvAttr.needsUpdate = true;
-      geometry.computeVertexNormals();
+      toCreasedNormals(geometry, Math.PI / 4);
 
       const texture = new THREE.Texture(img);
       texture.colorSpace = THREE.SRGBColorSpace;

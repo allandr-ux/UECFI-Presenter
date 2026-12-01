@@ -1,18 +1,28 @@
 // Import only Latin + Latin-ext subsets to avoid bundling Cyrillic, Greek, and Vietnamese font files
 import '@fontsource/inter/latin-400.css';
+import '@fontsource/inter/latin-500.css';
 import '@fontsource/inter/latin-600.css';
 import '@fontsource/inter/latin-700.css';
 import '@fontsource/inter/latin-800.css';
 import '@fontsource/inter/latin-400-italic.css';
 import '@fontsource/inter/latin-700-italic.css';
 import '@fontsource/inter/latin-ext-400.css';
-import '@fontsource/inter/latin-600.css';
 import '@fontsource/inter/latin-ext-700.css';
 
+import '@fontsource/plus-jakarta-sans/latin-400.css';
+import '@fontsource/plus-jakarta-sans/latin-500.css';
+import '@fontsource/plus-jakarta-sans/latin-600.css';
+import '@fontsource/plus-jakarta-sans/latin-700.css';
+import '@fontsource/plus-jakarta-sans/latin-800.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-400.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-700.css';
+
 import '@fontsource/montserrat/latin-400.css';
+import '@fontsource/montserrat/latin-500.css';
 import '@fontsource/montserrat/latin-600.css';
 import '@fontsource/montserrat/latin-700.css';
 import '@fontsource/montserrat/latin-800.css';
+import '@fontsource/montserrat/latin-900.css';
 import '@fontsource/montserrat/latin-400-italic.css';
 import '@fontsource/montserrat/latin-700-italic.css';
 import '@fontsource/montserrat/latin-ext-400.css';
@@ -34,7 +44,9 @@ import '@fontsource/merriweather/latin-ext-700.css';
 import '@fontsource/playfair-display/latin-400.css';
 import '@fontsource/playfair-display/latin-600.css';
 import '@fontsource/playfair-display/latin-700.css';
+import '@fontsource/playfair-display/latin-800.css';
 import '@fontsource/playfair-display/latin-400-italic.css';
+import '@fontsource/playfair-display/latin-600-italic.css';
 import '@fontsource/playfair-display/latin-700-italic.css';
 import '@fontsource/playfair-display/latin-ext-400.css';
 import '@fontsource/playfair-display/latin-ext-700.css';
@@ -106,6 +118,8 @@ import '@fontsource/cinzel/latin-700.css';
 import '@fontsource/cormorant-garamond/latin-400.css';
 import '@fontsource/cormorant-garamond/latin-600.css';
 import '@fontsource/cormorant-garamond/latin-700.css';
+import '@fontsource/cormorant-garamond/latin-600-italic.css';
+import '@fontsource/cormorant-garamond/latin-700-italic.css';
 
 import '@fontsource/pt-serif/latin-400.css';
 import '@fontsource/pt-serif/latin-700.css';
@@ -158,6 +172,7 @@ export interface FontOption {
 
 export const LOCAL_FONTS: FontOption[] = [
   { label: 'Inter', family: 'Inter', value: "'Inter', sans-serif", category: 'sans' },
+  { label: 'Plus Jakarta Sans', family: 'Plus Jakarta Sans', value: "'Plus Jakarta Sans', sans-serif", category: 'sans' },
   { label: 'Montserrat', family: 'Montserrat', value: "'Montserrat', sans-serif", category: 'sans' },
   { label: 'Oswald', family: 'Oswald', value: "'Oswald', sans-serif", category: 'display' },
   { label: 'Merriweather', family: 'Merriweather', value: "'Merriweather', serif", category: 'serif' },

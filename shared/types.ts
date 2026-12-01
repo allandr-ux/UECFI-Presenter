@@ -32,7 +32,7 @@ export type LyricsDisplayMode = 'slide' | 'timed';
 
 export type BibleLayoutMode = 'primary' | 'secondary' | 'stacked';
 
-export type OutputOverride = 'none' | 'clearText' | 'blackout' | 'showLogo';
+export type OutputOverride = 'none' | 'clearText' | 'blackout' | 'showLogo' | 'showAttention';
 
 export type RemoteViewMode = 'mainScreen' | 'overflow';
 
@@ -326,6 +326,19 @@ export interface CanvasElement {
   widgetCentroSize?: number;
   widgetAccentColor?: string;
   widgetInlineTitle?: boolean;
+  widgetTitleFontFamily?: string;
+  widgetNameFontFamily?: string;
+  widgetCentroFontFamily?: string;
+  widgetBgColor?: string;
+  widgetTitleBgColor?: string;
+  widgetNameBgColor?: string;
+  widgetCentroBgColor?: string;
+  widgetBorderColor?: string;
+  widgetIcon?: WidgetIconType;
+  widgetAnimDuration?: number;
+  widgetStayDuration?: number;
+  widgetAnimLoop?: boolean;
+  widgetStayVisible?: boolean;
 }
 
 export interface SlideBlock {
@@ -361,6 +374,8 @@ export interface ProgramItem {
   songOutlineColor?: string;
   songHighlightOutlineWidth?: number;
   songHighlightOutlineColor?: string;
+  songMaxFontSize?: number; // Max font size in px for auto-scaling song lyrics
+  songWrapSmallRatios?: boolean; // Allow song lines to wrap on narrower aspect ratios (< 1.5); off by default
   audioUrl?: string; // Attached audio track (Data URL) for timed lyrics
   audioFileName?: string; // Display name for attached audio track
   bibleLayout?: BibleLayoutMode; // Applicable for verses
@@ -422,6 +437,8 @@ export interface OverflowStageConfig {
   feedSource?: 'auto' | 'remote' | 'camera';
   layout: 'full' | 'custom';
   fullCropSides?: boolean;
+  verseMaxFontSize?: number;
+  songMaxFontSize?: number;
   studioBackground?: string;
   studioPresentationBox?: StudioBoxRect;
   studioParticipantBox?: StudioBoxRect;
@@ -441,10 +458,14 @@ export interface LiveState {
   audioVolume?: number;
   bibleLayout: BibleLayoutMode;
   verseMaxFontSize?: number;
+  songMaxFontSize?: number;
+  songWrapSmallRatios?: boolean;
   activeItem: ProgramItem | null;
   programItems?: ProgramItemSummary[];
   nextItemTitle: string | null;
   logoSlide?: ProgramItem | null;
+  attentionSlide?: ProgramItem | null;
+  attentionBlockIndex?: number;
   participants?: ParticipantStageConfig;
   participantList?: RemoteParticipant[];
   overflow?: OverflowStageConfig;
@@ -511,11 +532,79 @@ export interface RemoteParticipant {
   source: 'lan' | 'online';
 }
 
+export type WidgetIconType =
+  | 'cross'
+  | 'dot'
+  | 'diamond'
+  | 'star'
+  | 'sparkle'
+  | 'book'
+  | 'flame'
+  | 'none';
+
+export type NameplateStyle =
+  | 'classic'
+  | 'sanctuaryGlass'
+  | 'ribbons'
+  | 'bluePill'
+  | 'minimalist'
+  | 'splitMask'
+  | 'youthRevival'
+  | 'triLayerDeck'
+  | 'kineticBlocks'
+  | 'goldFoilFrame'
+  | 'sanctuaryGoldNavy'
+  | 'staggeredFrosted'
+  | 'liturgicalTriBlock'
+  | 'baselineMask'
+  | 'luminousMulti'
+  | 'minimalistLineDot'
+  | 'splitPlateTrio'
+  | 'modernKineticPills'
+  | 'dynamicConferenceSlash'
+  | 'sereneDawnHorizon'
+  | 'modernSanctuaryGoldNavy'
+  | 'minimalistGlassmorphism'
+  | 'contemporaryWorshipGradient'
+  | 'boldBroadcastRibbon'
+  | 'sacredLightReveal'
+  | 'architecturalSplitBar'
+  | 'stainedAccent'
+  | 'modernSanctuary'
+  | 'classicCathedral'
+  | 'youthContemporary'
+  | 'sundayBroadcastPro'
+  | 'conferenceKeynote'
+  | 'classicSanctuaryGold'
+  | 'worshipDarkAmber'
+  | 'scriptureEditorialSerif'
+  | 'royalNavyBrass'
+  | 'morningGraceLight'
+  | 'broadcastConferenceClean'
+  | 'contemporaryYouthMinistry'
+  | 'cathedralStoneCopper'
+  | 'centeredBenedictionBanner'
+  | 'cathedralGoldNavy'
+  | 'contemporaryWorship'
+  | 'morningLight'
+  | 'broadcastConference'
+  | 'classicHymnHeritage'
+  | 'ultraCleanMinimalist'
+  | 'sundayMorningWarmth'
+  | 'sermonSeriesBroadcast'
+  | 'graceLightRibbon'
+  | 'youthRevivalDynamic'
+  | 'acousticDevotionalSubtle'
+  | 'apostolicKeynote'
+  | 'kineticTypographyCurtain'
+  | 'classicCathedralSerif';
+
 export interface ParticipantStageConfig {
   layout: ParticipantLayoutMode;
   liveParticipantIds: string[];
   fullCropSides?: boolean;
   showNameplate?: boolean;
+  nameplateStyle?: NameplateStyle;
   studioBackground?: string;
   studioPresentationBox?: StudioBoxRect;
   studioParticipantBox?: StudioBoxRect;

@@ -23,6 +23,7 @@ export interface PersistedAppState {
   activeProgramId: string;
   library: ProgramItem[];
   logoSlide?: ProgramItem | null;
+  attentionSlide?: ProgramItem | null;
 }
 
 function openAppDb(): Promise<IDBDatabase> {
@@ -122,7 +123,8 @@ export async function loadAppState(): Promise<PersistedAppState> {
         programs,
         activeProgramId: String(raw.activeProgramId || programs[0].id),
         library: cleanLibrary,
-        logoSlide: (raw.logoSlide as ProgramItem | null | undefined) ?? null
+        logoSlide: (raw.logoSlide as ProgramItem | null | undefined) ?? null,
+        attentionSlide: (raw.attentionSlide as ProgramItem | null | undefined) ?? null
       };
     }
   } catch {

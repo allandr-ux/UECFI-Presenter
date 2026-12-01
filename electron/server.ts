@@ -1374,6 +1374,7 @@ export class LocalRemoteServer {
       protocolVersion: PROTOCOL_VERSION,
       activeItem: this.externalizeMediaInItem(state.activeItem),
       logoSlide: this.externalizeMediaInItem(state.logoSlide ?? null),
+      attentionSlide: this.externalizeMediaInItem(state.attentionSlide ?? null),
       participants: state.participants
         ? {
             ...state.participants,
@@ -1410,6 +1411,7 @@ export class LocalRemoteServer {
       programName: slimState.programName,
       programItems: slimState.programItems,
       logoSlide: slimState.logoSlide,
+      attentionSlide: slimState.attentionSlide,
       participants: slimState.participants,
       participantList: slimState.participantList,
       overflow: slimState.overflow,

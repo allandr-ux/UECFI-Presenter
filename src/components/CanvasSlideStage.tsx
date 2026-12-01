@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CanvasElement } from '../../shared/types';
+import type { CanvasElement, NameplateStyle } from '../../shared/types';
 import { getElementAnimationStyle, getSmokeVector } from '../utils/canvasAnimations';
 import { CanvasFrameGraphic, getCroppedImageStyle } from './CanvasFrameGraphic';
 import { CanvasLineGraphic, STAGE_VIRTUAL_H, STAGE_VIRTUAL_W } from './CanvasLineGraphic';
@@ -9,6 +9,7 @@ import { extractPrimaryFontFamily, FONT_CATALOG } from '../fonts';
 import { ensureFontLoaded } from '../utils/fontLoader';
 import { CanvasThreeDModel } from './CanvasThreeDModel';
 import { CanvasThreeDObject } from './CanvasThreeDObject';
+import { SpeakerNameplate } from './ParticipantOverlay';
 
 interface CanvasSlideStageProps {
   elements: CanvasElement[];
@@ -18,6 +19,8 @@ interface CanvasSlideStageProps {
     name?: string;
     centroOrPosition?: string;
   };
+  nameplateStyle?: NameplateStyle;
+  layoutKey?: string;
 }
 
 /**
@@ -27,7 +30,9 @@ interface CanvasSlideStageProps {
 export const CanvasSlideStage: React.FC<CanvasSlideStageProps> = ({
   elements,
   background,
-  liveParticipant
+  liveParticipant,
+  nameplateStyle = 'classic',
+  layoutKey
 }) => {
   const outerRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({ width: 960, height: 540 });
@@ -167,11 +172,18 @@ export const CanvasSlideStage: React.FC<CanvasSlideStageProps> = ({
               height: `${item.height}%`,
               zIndex: item.zIndex,
               opacity: item.opacity ?? 1,
-              background: isVectorShape ? 'transparent' : item.backgroundColor || 'transparent',
-              borderRadius: isVectorShape ? undefined : `${(item.borderRadius ?? 0) * scale}px`,
+              background:
+                isVectorShape || item.kind === 'participantWidget'
+                  ? 'transparent'
+                  : item.backgroundColor || 'transparent',
+              borderRadius:
+                isVectorShape || item.kind === 'participantWidget'
+                  ? undefined
+                  : `${(item.borderRadius ?? 0) * scale}px`,
               overflow:
                 item.kind === 'text' ||
                 isVectorShape ||
+                item.kind === 'participantWidget' ||
                 item.animation === 'glow' ||
                 item.animation === 'vaporHaze' ||
                 item.animation === 'wobble3d'
@@ -242,92 +254,15 @@ export const CanvasSlideStage: React.FC<CanvasSlideStageProps> = ({
             )}
 
             {item.kind === 'participantWidget' && liveParticipant && (
-              <div
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems:
-                    item.textAlign === 'right'
-                      ? 'flex-end'
-                      : item.textAlign === 'center'
-                        ? 'center'
-                        : 'flex-start',
-                  textAlign: item.textAlign ?? 'left',
-                  padding: `${16 * scale}px ${22 * scale}px`,
-                  borderLeft: item.widgetAccentColor
-                    ? `${Math.max(2, 6 * scale)}px solid ${item.widgetAccentColor}`
-                    : undefined,
-                  fontFamily: item.fontFamily || "'Inter', sans-serif",
-                  gap: `${4 * scale}px`
-                }}
-              >
-                {item.widgetInlineTitle ? (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: `${8 * scale}px`, lineHeight: 1.18 }}>
-                    {liveParticipant?.title && (
-                      <span
-                        style={{
-                          color: item.widgetTitleColor || '#93c5fd',
-                          fontSize: `${(item.widgetTitleSize ?? 34) * scale}px`,
-                          fontWeight: 600
-                        }}
-                      >
-                        {liveParticipant.title}
-                      </span>
-                    )}
-                    <span
-                      style={{
-                        color: item.widgetNameColor || '#f8fafc',
-                        fontSize: `${(item.widgetNameSize ?? 46) * scale}px`,
-                        fontWeight: 800
-                      }}
-                    >
-                      {liveParticipant?.name ?? ''}
-                    </span>
-                  </div>
-                ) : (
-                  <>
-                    {liveParticipant?.title && (
-                      <div
-                        style={{
-                          color: item.widgetTitleColor || '#93c5fd',
-                          fontSize: `${(item.widgetTitleSize ?? 28) * scale}px`,
-                          fontWeight: 600,
-                          lineHeight: 1.15
-                        }}
-                      >
-                        {liveParticipant.title}
-                      </div>
-                    )}
-                    {liveParticipant?.name && (
-                      <div
-                        style={{
-                          color: item.widgetNameColor || '#f8fafc',
-                          fontSize: `${(item.widgetNameSize ?? 46) * scale}px`,
-                          fontWeight: 800,
-                          lineHeight: 1.15
-                        }}
-                      >
-                        {liveParticipant.name}
-                      </div>
-                    )}
-                  </>
-                )}
-                {liveParticipant?.centroOrPosition && (
-                  <div
-                    style={{
-                      color: item.widgetCentroColor || '#cbd5e1',
-                      fontSize: `${(item.widgetCentroSize ?? 26) * scale}px`,
-                      fontWeight: 500,
-                      lineHeight: 1.2
-                    }}
-                  >
-                    {liveParticipant.centroOrPosition}
-                  </div>
-                )}
-              </div>
+              <SpeakerNameplate
+                key={`${layoutKey}-${nameplateStyle}`}
+                participant={liveParticipant}
+                style={nameplateStyle}
+                scale={scale * ((item.height || 15) / 15)}
+                fullBox
+                animKey={layoutKey}
+                overrides={item}
+              />
             )}
 
             {item.kind === 'text' && (() => {

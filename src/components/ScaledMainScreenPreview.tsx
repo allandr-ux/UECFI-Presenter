@@ -184,6 +184,8 @@ export const FittedMainScreenFrame: React.FC<ScaledMainScreenPreviewProps> = ({
               elements={studioElements}
               background="transparent"
               liveParticipant={liveParticipant}
+              nameplateStyle={liveState?.participants?.nameplateStyle ?? 'classic'}
+              layoutKey={isStudioMode ? 'custom' : 'full'}
             />
           </div>
         )}

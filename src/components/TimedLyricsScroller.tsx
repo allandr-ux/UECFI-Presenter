@@ -16,6 +16,8 @@ interface TimedLyricsScrollerProps {
   bgDim?: number;
   title?: string;
   titleColor?: string;
+  maxFontSize?: number;
+  wrapBelowRatio?: number;
 }
 
 const COUNT_IN_DOT_COUNT = 5;
@@ -38,8 +40,11 @@ export const TimedLyricsScroller: React.FC<TimedLyricsScrollerProps> = React.mem
   highlightOutlineColor = '#000000',
   bgDim = 0,
   title,
-  titleColor = '#cbd5e1'
+  titleColor = '#cbd5e1',
+  maxFontSize,
+  wrapBelowRatio
 }) => {
+  const [isWrapped, setIsWrapped] = useState(false);
   const dimAlpha = Math.min(0.85, Math.max(0, bgDim / 100));
   const viewportRef = useRef<HTMLDivElement>(null);
   const activeLineRef = useRef<HTMLDivElement>(null);
@@ -108,9 +113,21 @@ export const TimedLyricsScroller: React.FC<TimedLyricsScrollerProps> = React.mem
       if (availableWidth <= 0 || viewport.clientHeight <= 0) return;
 
       const minSize = compact ? 10 : 20;
-      const maxCap = compact ? 22 : 76;
       const refDim = Math.min(viewport.clientHeight, viewport.clientWidth);
-      const maxSize = Math.max(minSize, Math.min(maxCap, Math.round(refDim * 0.085)));
+      const maxSize = compact
+        ? 22
+        : Math.max(minSize, maxFontSize ?? Math.min(76, Math.round(refDim * 0.085)));
+      const shouldWrap =
+        wrapBelowRatio !== undefined &&
+        viewport.clientHeight > 0 &&
+        viewport.clientWidth / viewport.clientHeight < wrapBelowRatio;
+      setIsWrapped(shouldWrap);
+
+      measureEl.style.whiteSpace = shouldWrap ? 'normal' : 'nowrap';
+      measureEl.style.width = shouldWrap ? `${availableWidth}px` : 'auto';
+      measureEl.style.overflowWrap = shouldWrap ? 'break-word' : 'normal';
+      measureEl.style.textWrap = shouldWrap ? 'balance' : 'nowrap';
+      const maxLineHeightPx = viewport.clientHeight * 0.28;
 
       let low = minSize;
       let high = maxSize;
@@ -118,7 +135,10 @@ export const TimedLyricsScroller: React.FC<TimedLyricsScrollerProps> = React.mem
       while (low <= high) {
         const mid = Math.floor((low + high) / 2);
         measureEl.style.fontSize = `${mid}px`;
-        if (measureEl.offsetWidth <= availableWidth) {
+        const fits = shouldWrap
+          ? measureEl.offsetHeight <= maxLineHeightPx && measureEl.offsetWidth <= availableWidth + 1
+          : measureEl.offsetWidth <= availableWidth;
+        if (fits) {
           best = mid;
           low = mid + 1;
         } else {
@@ -132,7 +152,7 @@ export const TimedLyricsScroller: React.FC<TimedLyricsScrollerProps> = React.mem
     const observer = new ResizeObserver(() => fitWidth());
     if (viewportRef.current) observer.observe(viewportRef.current);
     return () => observer.disconnect();
-  }, [longestLine, compact]);
+  }, [longestLine, compact, maxFontSize, wrapBelowRatio]);
 
   useLayoutEffect(() => {
     const updateOffset = () => {
@@ -248,7 +268,10 @@ export const TimedLyricsScroller: React.FC<TimedLyricsScrollerProps> = React.mem
                     ? `0 0 28px ${resolvedDotColor}80, 0 4px 20px rgba(0, 0, 0, 0.85)`
                     : '0 2px 12px rgba(0, 0, 0, 0.65)',
                   transition: 'opacity 280ms ease, transform 320ms ease, color 280ms ease',
-                  maxWidth: '100%'
+                  maxWidth: '100%',
+                  whiteSpace: isWrapped ? 'normal' : 'nowrap',
+                  overflowWrap: isWrapped ? 'break-word' : undefined,
+                  textWrap: isWrapped ? 'balance' : undefined
                 }}
               >
                 {idx === 0 && typeof dotFinishSec === 'number' && dotFinishSec > 0 && (

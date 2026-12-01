@@ -60,8 +60,8 @@ import org.uecfi.presenter.model.LiveState
 
 private enum class TestamentFilter(val label: String) {
   ALL("All"),
-  OLD("Old"),
-  NEW("New"),
+  OLD("Old Testament"),
+  NEW("New Testament"),
 }
 
 private val BgDark = Color(0xFF070A10)
@@ -272,19 +272,6 @@ fun VerseSelectorModal(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text(
-              text = if (activeBook != null && activeChapter != null) {
-                "${activeBook.name} ${activeChapter.number}"
-              } else {
-                "Select Verse"
-              },
-              style = MaterialTheme.typography.titleMedium,
-              color = TextPrimary,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f, fill = false),
-            )
             if (hasOldAndNew) {
               Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -312,6 +299,21 @@ fun VerseSelectorModal(
                 }
               }
             }
+            Text(
+              text = if (activeBook != null && activeChapter != null) {
+                "${activeBook.name} ${activeChapter.number}"
+              } else {
+                "Select Verse"
+              },
+              style = MaterialTheme.typography.titleMedium,
+              color = TextPrimary,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier
+                .padding(start = 12.dp)
+                .weight(1f, fill = false),
+            )
           }
 
           // 3-Column Grid

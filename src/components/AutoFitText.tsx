@@ -13,6 +13,8 @@ interface AutoFitTextProps {
   referenceHeight?: number;
   lineHeight?: number;
   noWrap?: boolean;
+  /** When set alongside `noWrap`, allows line wrapping if container width / height < wrapBelowRatio. */
+  wrapBelowRatio?: number;
   bulletStyle?: 'accent' | 'pill' | 'superscript' | 'plain';
   bulletColor?: string;
   style?: React.CSSProperties;
@@ -32,6 +34,7 @@ export const AutoFitText: React.FC<AutoFitTextProps> = ({
   referenceHeight,
   lineHeight = 1.22,
   noWrap = false,
+  wrapBelowRatio,
   bulletStyle,
   bulletColor = '#93c5fd',
   style
@@ -39,6 +42,7 @@ export const AutoFitText: React.FC<AutoFitTextProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const [fontSize, setFontSize] = useState<number>(maxSize);
+  const [effectiveNoWrap, setEffectiveNoWrap] = useState<boolean>(noWrap);
 
   const joinedKey = lines.join('\n');
 
@@ -51,6 +55,14 @@ export const AutoFitText: React.FC<AutoFitTextProps> = ({
       const maxW = container.clientWidth;
       const maxH = container.clientHeight;
       if (maxW <= 0 || maxH <= 0) return;
+
+      const shouldNoWrap =
+        noWrap && !(wrapBelowRatio !== undefined && maxW / maxH < wrapBelowRatio);
+      setEffectiveNoWrap(shouldNoWrap);
+      textEl.style.whiteSpace = shouldNoWrap ? 'nowrap' : '';
+      textEl.style.overflowWrap = shouldNoWrap ? '' : 'break-word';
+      textEl.style.wordBreak = shouldNoWrap ? '' : 'break-word';
+      textEl.style.textWrap = shouldNoWrap ? '' : 'balance';
 
       // Inside FittedMainScreenFrame / ScaledMainScreenPreview, the virtual stage already
       // normalizes for resolution and aspect ratio, so minSize and maxSize are used directly.
@@ -89,7 +101,7 @@ export const AutoFitText: React.FC<AutoFitTextProps> = ({
     const observer = new ResizeObserver(() => fit());
     observer.observe(container);
     return () => observer.disconnect();
-  }, [joinedKey, verseNumber, minSize, maxSize, referenceHeight, lineHeight, noWrap, bulletStyle, bulletColor]);
+  }, [joinedKey, verseNumber, minSize, maxSize, referenceHeight, lineHeight, noWrap, wrapBelowRatio, bulletStyle, bulletColor]);
 
   return (
     <div
@@ -112,9 +124,10 @@ export const AutoFitText: React.FC<AutoFitTextProps> = ({
           fontSize: `${fontSize}px`,
           lineHeight,
           width: '100%',
-          whiteSpace: noWrap ? 'nowrap' : undefined,
-          overflowWrap: noWrap ? undefined : 'break-word',
-          wordBreak: noWrap ? undefined : 'break-word'
+          whiteSpace: effectiveNoWrap ? 'nowrap' : undefined,
+          overflowWrap: effectiveNoWrap ? undefined : 'break-word',
+          wordBreak: effectiveNoWrap ? undefined : 'break-word',
+          textWrap: effectiveNoWrap ? undefined : 'balance'
         }}
       >
         {lines.map((line, i) => {

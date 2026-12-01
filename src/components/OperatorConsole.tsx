@@ -198,6 +198,92 @@ function generateCentroCode(): string {
   return `UECFI-${suffix}`;
 }
 
+const DEFAULT_ATTENTION_SLIDE: ProgramItem = {
+  id: 'attention-slide-default',
+  title: 'Attention Screen',
+  subtitle: 'Attention',
+  type: 'slide',
+  themeBackground: 'radial-gradient(circle at center, #272013 0%, #090d16 100%)',
+  blocks: [
+    {
+      id: 'attention-block-silence',
+      label: 'Silence & Focus',
+      lines: ['PLEASE KEEP SILENT', 'Let us observe silence and focus on the service'],
+      canvasElements: [
+        {
+          id: 'attention-silence-title',
+          kind: 'text',
+          x: 8,
+          y: 34,
+          width: 84,
+          height: 18,
+          zIndex: 1,
+          anchor: 'center',
+          text: 'PLEASE KEEP SILENT',
+          fontSize: 72,
+          fontWeight: '800',
+          color: '#fef3c7',
+          letterSpacing: 0.06,
+          textAlign: 'center'
+        },
+        {
+          id: 'attention-silence-sub',
+          kind: 'text',
+          x: 12,
+          y: 54,
+          width: 76,
+          height: 14,
+          zIndex: 1,
+          anchor: 'center',
+          text: 'Let us observe silence and focus on the service',
+          fontSize: 34,
+          fontWeight: '600',
+          color: '#fde68a',
+          textAlign: 'center'
+        }
+      ]
+    },
+    {
+      id: 'attention-block-vehicle',
+      label: 'Vehicle Notice',
+      lines: ['VEHICLE NOTICE', 'Attention: Please check your parked vehicle'],
+      canvasElements: [
+        {
+          id: 'attention-vehicle-title',
+          kind: 'text',
+          x: 8,
+          y: 34,
+          width: 84,
+          height: 18,
+          zIndex: 1,
+          anchor: 'center',
+          text: 'VEHICLE NOTICE',
+          fontSize: 72,
+          fontWeight: '800',
+          color: '#fef3c7',
+          letterSpacing: 0.06,
+          textAlign: 'center'
+        },
+        {
+          id: 'attention-vehicle-sub',
+          kind: 'text',
+          x: 12,
+          y: 54,
+          width: 76,
+          height: 14,
+          zIndex: 1,
+          anchor: 'center',
+          text: 'Attention: Please check your parked vehicle',
+          fontSize: 34,
+          fontWeight: '600',
+          color: '#fde68a',
+          textAlign: 'center'
+        }
+      ]
+    }
+  ]
+};
+
 export const OperatorConsole: React.FC = () => {
   const t = useTerminology();
   const [programs, setPrograms] = useState<PersistedProgramRef[]>(() => [
@@ -380,6 +466,7 @@ export const OperatorConsole: React.FC = () => {
           layout: parsed.layout === 'full' ? 'full' : 'custom',
           liveParticipantIds: [],
           showNameplate: parsed.showNameplate !== false,
+          nameplateStyle: parsed.nameplateStyle ?? 'classic',
           fullCropSides: parsed.fullCropSides !== false,
           studioBackground: parsed.studioBackground,
           studioPresentationBox: parsed.studioPresentationBox,
@@ -715,6 +802,11 @@ export const OperatorConsole: React.FC = () => {
   const [slideBuilderOpen, setSlideBuilderOpen] = useState(false);
   const [logoSlide, setLogoSlide] = useState<ProgramItem | null>(null);
   const [logoBuilderOpen, setLogoBuilderOpen] = useState(false);
+  const [attentionSlide, setAttentionSlide] = useState<ProgramItem | null>(null);
+  const [attentionBlockIndex, setAttentionBlockIndex] = useState(0);
+  const [attentionPickerOpen, setAttentionPickerOpen] = useState(false);
+  const [attentionBuilderOpen, setAttentionBuilderOpen] = useState(false);
+  const effectiveAttentionSlide = attentionSlide ?? DEFAULT_ATTENTION_SLIDE;
   const [editingItem, setEditingItem] = useState<ProgramItem | null>(null);
   const [editorDefaultType, setEditorDefaultType] = useState<ContentType>('song');
 
@@ -817,6 +909,9 @@ export const OperatorConsole: React.FC = () => {
       if (persisted.logoSlide) {
         setLogoSlide(persisted.logoSlide);
       }
+      if (persisted.attentionSlide) {
+        setAttentionSlide(persisted.attentionSlide);
+      }
       setStateLoaded(true);
     });
   }, []);
@@ -828,9 +923,10 @@ export const OperatorConsole: React.FC = () => {
       programs,
       activeProgramId: programRef.id,
       library,
-      logoSlide
+      logoSlide,
+      attentionSlide
     });
-  }, [programs, programRef.id, library, logoSlide, stateLoaded]);
+  }, [programs, programRef.id, library, logoSlide, attentionSlide, stateLoaded]);
 
   const allProgramItems = useMemo(
     () => programs.flatMap((p) => hydrateProgram(p, library).items),
@@ -905,10 +1001,14 @@ export const OperatorConsole: React.FC = () => {
         liveItem?.type === 'song' && liveItem?.lyricsMode === 'timed' ? audioVolume : undefined,
       bibleLayout: liveItem?.bibleLayout ?? 'stacked',
       verseMaxFontSize: liveItem?.verseMaxFontSize ?? 72,
+      songMaxFontSize: liveItem?.songMaxFontSize ?? 88,
+      songWrapSmallRatios: liveItem?.songWrapSmallRatios ?? false,
       activeItem: liveItem,
       programItems: programItemSummaries,
       nextItemTitle: nextItem?.title ?? null,
       logoSlide,
+      attentionSlide: effectiveAttentionSlide,
+      attentionBlockIndex,
       participants: participantStageConfig,
       participantList: participants,
       overflow: overflowConfig,
@@ -933,6 +1033,8 @@ export const OperatorConsole: React.FC = () => {
       audioVolume,
       nextItem,
       logoSlide,
+      effectiveAttentionSlide,
+      attentionBlockIndex,
       participantStageConfig,
       participants,
       overflowConfig,
@@ -2194,6 +2296,24 @@ export const OperatorConsole: React.FC = () => {
       setHighlightedVerseBlockIndex(index);
     }
     guardLiveSwitch(selectedItem.id, selectedItem.title, () => {
+      const isTimedSongWithAudio =
+        selectedItem.type === 'song' &&
+        selectedItem.lyricsMode === 'timed' &&
+        Boolean(selectedItem.audioUrl);
+
+      // Autoplay the attached audio track when presenting a song slide in timed (auto-synced) mode.
+      if (isTimedSongWithAudio) {
+        if (liveTimedAudioItem?.id === selectedItem.id) {
+          if (!audioPlaying && audioRef.current) {
+            audioRef.current.play().catch(() => {});
+          }
+        } else {
+          pendingAutoPlayRef.current = true;
+        }
+      } else {
+        pendingAutoPlayRef.current = false;
+      }
+
       if (browsingAdHocItem && browsingAdHocItem.id === selectedItem.id) {
         setLiveAdHocItem(browsingAdHocItem);
       } else {
@@ -2207,6 +2327,13 @@ export const OperatorConsole: React.FC = () => {
   };
 
   const handleNext = useCallback(() => {
+    if (override === 'showAttention') {
+      const total = effectiveAttentionSlide.blocks.length;
+      if (total > 1) {
+        setAttentionBlockIndex((prev) => (prev + 1 < total ? prev + 1 : 0));
+      }
+      return;
+    }
     if (!liveItem) return;
     if (activeBlockIndex + 1 < liveItem.blocks.length) {
       setActiveBlockIndex((prev) => prev + 1);
@@ -2214,9 +2341,16 @@ export const OperatorConsole: React.FC = () => {
       setOverride('none');
       autoSwitchFullToStudio();
     }
-  }, [liveItem, activeBlockIndex, autoSwitchFullToStudio]);
+  }, [override, effectiveAttentionSlide, liveItem, activeBlockIndex, autoSwitchFullToStudio]);
 
   const handlePrevious = useCallback(() => {
+    if (override === 'showAttention') {
+      const total = effectiveAttentionSlide.blocks.length;
+      if (total > 1) {
+        setAttentionBlockIndex((prev) => (prev > 0 ? prev - 1 : total - 1));
+      }
+      return;
+    }
     if (!liveItem) return;
     if (activeBlockIndex > 0) {
       setActiveBlockIndex((prev) => prev - 1);
@@ -2224,7 +2358,7 @@ export const OperatorConsole: React.FC = () => {
       setOverride('none');
       autoSwitchFullToStudio();
     }
-  }, [liveItem, activeBlockIndex, autoSwitchFullToStudio]);
+  }, [override, effectiveAttentionSlide, liveItem, activeBlockIndex, autoSwitchFullToStudio]);
 
   const remoteCmdHandlerRef = useRef<(cmd: RemoteCommandMessage) => void>(() => {});
   remoteCmdHandlerRef.current = (cmd) => {
@@ -2534,6 +2668,8 @@ export const OperatorConsole: React.FC = () => {
         | 'songHighlightOutlineWidth'
         | 'songHighlightOutlineColor'
         | 'songBgDim'
+        | 'songMaxFontSize'
+        | 'songWrapSmallRatios'
         | 'themeBackground'
       >
     >
@@ -2547,6 +2683,23 @@ export const OperatorConsole: React.FC = () => {
       setLiveAdHocItem(updated);
     }
     syncItemChange(updated);
+  };
+
+  const updateOverflowFontSizes = (
+    patch: Partial<Pick<OverflowStageConfig, 'verseMaxFontSize' | 'songMaxFontSize'>>
+  ) => {
+    setOverflowConfig((prev) => {
+      const updated: OverflowStageConfig = { ...prev, ...patch };
+      try {
+        localStorage.setItem(
+          'uecfi_overflow_layout_v1',
+          JSON.stringify({ ...updated, enabled: false })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+      return updated;
+    });
   };
 
   const handleUpdateDocStyle = (
@@ -3610,6 +3763,80 @@ export const OperatorConsole: React.FC = () => {
               <Pencil size={13} />
             </button>
           </div>
+          <div
+            className={cn(
+              'inline-flex items-stretch overflow-hidden rounded-lg border',
+              override === 'showAttention'
+                ? 'border-amber-500 bg-amber-500/16'
+                : 'border-subtle bg-panel-elevated'
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                if (effectiveAttentionSlide.blocks.length <= 1) {
+                  setAttentionBlockIndex(0);
+                  toggleOverride('showAttention');
+                } else {
+                  setAttentionPickerOpen(true);
+                }
+              }}
+              className={cn(
+                'inline-flex items-center gap-1.5 border-0 bg-transparent px-[11px] py-[7px] text-[0.82rem] font-semibold transition-colors hover:bg-hover/60',
+                override === 'showAttention' ? 'text-amber-300' : 'text-text-primary'
+              )}
+            >
+              <Bell size={14} />
+              Attention
+            </button>
+            {override === 'showAttention' && effectiveAttentionSlide.blocks.length > 1 && (
+              <>
+                <div className="w-px bg-amber-500/45" />
+                <div className="inline-flex items-center gap-0.5 px-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const total = effectiveAttentionSlide.blocks.length;
+                      setAttentionBlockIndex((prev) => (prev > 0 ? prev - 1 : total - 1));
+                    }}
+                    title="Previous Attention Slide"
+                    className="inline-flex items-center justify-center border-0 bg-transparent p-1 text-amber-200 hover:text-white"
+                  >
+                    <ChevronLeft size={13} />
+                  </button>
+                  <span className="px-0.5 text-[0.72rem] font-bold tabular-nums text-amber-200">
+                    {Math.min(attentionBlockIndex + 1, effectiveAttentionSlide.blocks.length)}/
+                    {effectiveAttentionSlide.blocks.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const total = effectiveAttentionSlide.blocks.length;
+                      setAttentionBlockIndex((prev) => (prev + 1 < total ? prev + 1 : 0));
+                    }}
+                    title="Next Attention Slide"
+                    className="inline-flex items-center justify-center border-0 bg-transparent p-1 text-amber-200 hover:text-white"
+                  >
+                    <ChevronRight size={13} />
+                  </button>
+                </div>
+              </>
+            )}
+            <div
+              className={cn(
+                'w-px',
+                override === 'showAttention' ? 'bg-amber-500/45' : 'bg-subtle'
+              )}
+            />
+            <button
+              type="button"
+              onClick={() => setAttentionBuilderOpen(true)}
+              title="Customize Attention Slides"
+              className="inline-flex items-center justify-center border-0 bg-transparent px-[9px] py-[7px] text-text-secondary transition-colors hover:bg-hover/60 hover:text-text-primary"
+            >
+              <Pencil size={13} />
+            </button>
+          </div>
         </div>
 
         {/* Right Toolbar Controls */}
@@ -4668,9 +4895,7 @@ export const OperatorConsole: React.FC = () => {
                         'flex items-start gap-2.5 rounded-[10px] border-2 px-2 py-1.5 text-left transition-colors',
                         isLive
                           ? 'border-live-red bg-panel shadow-[0_0_0_2px_rgba(239,68,68,0.25)]'
-                          : isPreviewHighlighted
-                            ? 'border-accent bg-blue-500/12 shadow-[0_0_0_2px_rgba(59,130,246,0.22)]'
-                            : 'border-subtle bg-panel hover:border-subtle/80 hover:bg-hover/40'
+                          : 'border-subtle bg-panel hover:border-subtle/80 hover:bg-hover/40'
                       )}
                     >
                       <span
@@ -4678,9 +4903,7 @@ export const OperatorConsole: React.FC = () => {
                           'mt-px inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[0.75rem] font-bold',
                           isLive
                             ? 'bg-live-red text-white'
-                            : isPreviewHighlighted
-                              ? 'bg-accent text-white'
-                              : 'bg-panel-elevated text-text-secondary'
+                            : 'bg-panel-elevated text-text-secondary'
                         )}
                       >
                         {verseBadge}
@@ -4776,7 +4999,9 @@ export const OperatorConsole: React.FC = () => {
                                 : block.startTimeSec
                               : undefined,
                           bibleLayout: selectedItem.bibleLayout ?? 'stacked',
-                          verseMaxFontSize: selectedItem.verseMaxFontSize ?? 72
+                          verseMaxFontSize: selectedItem.verseMaxFontSize ?? 72,
+                          songMaxFontSize: selectedItem.songMaxFontSize ?? 88,
+                          songWrapSmallRatios: selectedItem.songWrapSmallRatios ?? false
                         }}
                       />
                       {selectedItem.type === 'song' &&
@@ -5049,7 +5274,7 @@ export const OperatorConsole: React.FC = () => {
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-col gap-1.5">
                     <div className="flex justify-between text-[0.78rem] font-semibold text-text-secondary">
-                      <span>Max Font Size</span>
+                      <span>Main Max Font Size</span>
                       <span>{selectedItem.verseMaxFontSize ?? 72}px</span>
                     </div>
                     <input
@@ -5059,6 +5284,36 @@ export const OperatorConsole: React.FC = () => {
                       step={2}
                       value={selectedItem.verseMaxFontSize ?? 72}
                       onChange={(e) => handleSetVerseMaxFontSize(Number(e.target.value))}
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between text-[0.78rem] font-semibold text-text-secondary">
+                      <span>Overflow Max Font Size</span>
+                      <div className="flex items-center gap-2">
+                        {overflowConfig.verseMaxFontSize !== undefined && (
+                          <button
+                            type="button"
+                            onClick={() => updateOverflowFontSizes({ verseMaxFontSize: undefined })}
+                            className="border-0 bg-transparent p-0 text-[0.68rem] font-semibold text-text-muted hover:text-text-primary"
+                          >
+                            Same as Main
+                          </button>
+                        )}
+                        <span>
+                          {overflowConfig.verseMaxFontSize ?? selectedItem.verseMaxFontSize ?? 72}px
+                        </span>
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={44}
+                      max={104}
+                      step={2}
+                      value={overflowConfig.verseMaxFontSize ?? selectedItem.verseMaxFontSize ?? 72}
+                      onChange={(e) =>
+                        updateOverflowFontSizes({ verseMaxFontSize: Number(e.target.value) })
+                      }
                       className="w-full"
                     />
                   </div>
@@ -5506,6 +5761,77 @@ export const OperatorConsole: React.FC = () => {
 
                   {/* Song Text, Highlight & Dots, and Text Outline Customization */}
                   <div className="mt-1 flex flex-col gap-2.5 rounded-[10px] border border-subtle bg-panel-elevated p-2.5">
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex justify-between text-[0.75rem] font-semibold text-text-secondary">
+                        <span>Main Max Font Size</span>
+                        <span>{selectedItem.songMaxFontSize ?? 88}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={44}
+                        max={120}
+                        step={2}
+                        value={selectedItem.songMaxFontSize ?? 88}
+                        onChange={(e) =>
+                          handleUpdateSongStyle({ songMaxFontSize: Number(e.target.value) })
+                        }
+                        className="w-full"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between text-[0.75rem] font-semibold text-text-secondary">
+                        <span>Overflow Max Font Size</span>
+                        <div className="flex items-center gap-2">
+                          {overflowConfig.songMaxFontSize !== undefined && (
+                            <button
+                              type="button"
+                              onClick={() => updateOverflowFontSizes({ songMaxFontSize: undefined })}
+                              className="border-0 bg-transparent p-0 text-[0.68rem] font-semibold text-text-muted hover:text-text-primary"
+                            >
+                              Same as Main
+                            </button>
+                          )}
+                          <span>
+                            {overflowConfig.songMaxFontSize ?? selectedItem.songMaxFontSize ?? 88}px
+                          </span>
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={44}
+                        max={120}
+                        step={2}
+                        value={overflowConfig.songMaxFontSize ?? selectedItem.songMaxFontSize ?? 88}
+                        onChange={(e) =>
+                          updateOverflowFontSizes({ songMaxFontSize: Number(e.target.value) })
+                        }
+                        className="w-full"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="text-[0.74rem] font-semibold text-text-secondary"
+                        title="Allow long lyric lines to wrap on narrower aspect ratios (e.g. 4:3, 1:1, 9:16)"
+                      >
+                        Wrap on Narrow Ratios
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateSongStyle({
+                            songWrapSmallRatios: !selectedItem.songWrapSmallRatios
+                          })
+                        }
+                        className={cn(
+                          'rounded-md border px-2 py-0.5 text-[0.72rem] font-semibold transition-colors',
+                          selectedItem.songWrapSmallRatios
+                            ? 'border-accent bg-blue-500/16 text-blue-300'
+                            : 'border-subtle bg-panel text-text-muted hover:text-text-primary'
+                        )}
+                      >
+                        {selectedItem.songWrapSmallRatios ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
                     <div className="flex items-center justify-between">
                       <span className="text-[0.75rem] font-bold text-text-secondary">
                         Song Appearance
@@ -6284,6 +6610,163 @@ export const OperatorConsole: React.FC = () => {
         }
         onClose={() => setLogoBuilderOpen(false)}
         onSave={(saved) => setLogoSlide({ ...saved, id: 'logo-slide-custom' })}
+      />
+
+      {attentionPickerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setAttentionPickerOpen(false)}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-subtle bg-panel shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-subtle px-4 py-3">
+              <div className="flex items-center gap-2">
+                <Bell size={16} className="text-amber-300" />
+                <span className="text-[0.95rem] font-bold text-text-primary">
+                  Attention Slides
+                </span>
+                <span className="text-[0.76rem] text-text-muted">
+                  Click a slide to present on Main Screen
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {override === 'showAttention' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOverride('none');
+                      setAttentionPickerOpen(false);
+                    }}
+                    className="rounded-lg border border-red-500/45 bg-red-500/15 px-3 py-1.5 text-[0.78rem] font-semibold text-red-300 transition-colors hover:bg-red-500/25"
+                  >
+                    Turn Off Attention
+                  </button>
+                )}
+                {attentionSlide !== null && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttentionSlide(null);
+                      setAttentionBlockIndex(0);
+                    }}
+                    className="rounded-lg border border-subtle bg-panel-elevated px-3 py-1.5 text-[0.78rem] font-semibold text-amber-200 transition-colors hover:bg-hover"
+                  >
+                    Reset Defaults
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttentionPickerOpen(false);
+                    setAttentionBuilderOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-subtle bg-panel-elevated px-3 py-1.5 text-[0.78rem] font-semibold text-text-primary transition-colors hover:bg-hover"
+                >
+                  <Pencil size={13} />
+                  Edit Slides
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAttentionPickerOpen(false)}
+                  className="inline-flex items-center justify-center rounded-lg border border-subtle bg-panel-elevated p-1.5 text-text-secondary hover:bg-hover hover:text-text-primary"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3">
+              {effectiveAttentionSlide.blocks.map((block, index) => {
+                const isLiveAttention =
+                  override === 'showAttention' && attentionBlockIndex === index;
+                return (
+                  <button
+                    key={block.id}
+                    type="button"
+                    onClick={() => {
+                      setAttentionBlockIndex(index);
+                      setOverride('showAttention');
+                      autoSwitchFullToStudio();
+                      setAttentionPickerOpen(false);
+                    }}
+                    className={cn(
+                      'flex flex-col gap-1.5 rounded-[10px] border-2 bg-panel-elevated p-2 text-left transition-colors',
+                      isLiveAttention
+                        ? 'border-live-red shadow-[0_0_0_2px_rgba(239,68,68,0.25)]'
+                        : 'border-subtle hover:border-amber-400/60 hover:bg-hover/40'
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between gap-1.5">
+                      <span
+                        className={cn(
+                          'truncate text-[0.74rem] font-bold uppercase tracking-[0.06em]',
+                          isLiveAttention ? 'text-red-400' : 'text-amber-300'
+                        )}
+                      >
+                        {block.label || `Slide ${index + 1}`}
+                      </span>
+                      {isLiveAttention && (
+                        <span className="shrink-0 rounded bg-live-red px-1.5 py-0.5 text-[0.65rem] font-extrabold text-white">
+                          {t.controls.live}
+                        </span>
+                      )}
+                    </div>
+                    {block.canvasElements && block.canvasElements.length > 0 ? (
+                      <div
+                        className="w-full overflow-hidden rounded-md border border-subtle"
+                        style={{ aspectRatio: mainScreenAspectRatio }}
+                      >
+                        <CanvasSlideStage
+                          elements={block.canvasElements}
+                          background={
+                            block.background ||
+                            effectiveAttentionSlide.themeBackground ||
+                            'radial-gradient(circle at center, #272013 0%, #090d16 100%)'
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        className="w-full overflow-hidden rounded-md border border-subtle"
+                        style={{ aspectRatio: mainScreenAspectRatio }}
+                      >
+                        <ScaledMainScreenPreview
+                          liveState={{
+                            ...liveState,
+                            override: 'showAttention',
+                            attentionSlide: effectiveAttentionSlide,
+                            attentionBlockIndex: index
+                          }}
+                        />
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <SlideBuilderModal
+        open={attentionBuilderOpen}
+        signalingRelayUrl={participantSettings.signalingRelayUrl}
+        initialItem={effectiveAttentionSlide}
+        onClose={() => setAttentionBuilderOpen(false)}
+        onResetToDefault={
+          attentionSlide !== null
+            ? () => {
+                setAttentionSlide(null);
+                setAttentionBlockIndex(0);
+              }
+            : undefined
+        }
+        onSave={(saved) => {
+          setAttentionSlide({ ...saved, id: 'attention-slide-custom' });
+          setAttentionBlockIndex(0);
+        }}
       />
 
       <CloudLibraryModal

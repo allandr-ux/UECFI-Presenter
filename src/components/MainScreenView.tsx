@@ -48,6 +48,63 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
     );
   }
 
+  // Show custom Attention Screen (supports multiple slides) when showAttention is active.
+  if (liveState.override === 'showAttention') {
+    const attentionBlocks = liveState.attentionSlide?.blocks ?? [];
+    const attentionIdx = Math.max(
+      0,
+      Math.min(liveState.attentionBlockIndex ?? 0, Math.max(0, attentionBlocks.length - 1))
+    );
+    const activeAttentionBlock = attentionBlocks[attentionIdx] ?? attentionBlocks[0];
+    const attentionBg =
+      activeAttentionBlock?.background ||
+      liveState.attentionSlide?.themeBackground ||
+      'radial-gradient(circle at center, #272013 0%, #090d16 100%)';
+
+    if (activeAttentionBlock?.canvasElements && activeAttentionBlock.canvasElements.length > 0) {
+      return (
+        <CanvasSlideStage
+          elements={activeAttentionBlock.canvasElements}
+          background={attentionBg}
+        />
+      );
+    }
+
+    const fallbackLines =
+      activeAttentionBlock?.lines && activeAttentionBlock.lines.length > 0
+        ? activeAttentionBlock.lines
+        : ['ATTENTION', 'Please stand by'];
+
+    return (
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          containerType: 'size',
+          background: attentionBg,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#fef3c7',
+          textAlign: 'center',
+          padding: compact ? '16px' : '4.5cqh'
+        }}
+      >
+        <AutoFitText
+          lines={fallbackLines}
+          minSize={compact ? 12 : 24}
+          maxSize={compact ? 28 : 96}
+          style={{
+            textAlign: 'center',
+            fontWeight: 800,
+            color: '#fef3c7'
+          }}
+        />
+      </div>
+    );
+  }
+
   // Show custom Logo Slide or default standby screen when Show Logo is active or no item is projected yet.
   if (liveState.override === 'showLogo' || (!liveState.activeItem && liveState.override !== 'clearText')) {
     const customLogoBlock = liveState.logoSlide?.blocks?.[0];
@@ -379,6 +436,10 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
           bgDim={item.songBgDim}
           title={item.title}
           titleColor={item.songTitleColor}
+          maxFontSize={liveState.songMaxFontSize ?? item.songMaxFontSize}
+          wrapBelowRatio={
+            (liveState.songWrapSmallRatios ?? item.songWrapSmallRatios) ? 1.5 : undefined
+          }
         />
       );
     }
@@ -431,9 +492,12 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
                 <AutoFitText
                   lines={activeBlock?.lines ?? []}
                   minSize={compact ? 10 : 18}
-                  maxSize={compact ? 26 : 88}
+                  maxSize={compact ? 26 : (liveState.songMaxFontSize ?? item.songMaxFontSize ?? 88)}
                   lineHeight={1.22}
                   noWrap
+                  wrapBelowRatio={
+                    (liveState.songWrapSmallRatios ?? item.songWrapSmallRatios) ? 1.5 : undefined
+                  }
                   style={{
                     textAlign: 'center',
                     fontWeight: 700,
