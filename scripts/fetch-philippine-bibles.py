@@ -15,7 +15,9 @@ import zipfile
 from xml.sax.saxutils import escape
 
 CATALOG_URL = "https://ebible.org/Scriptures/translations.csv"
+DOWNLOAD_PAGE_URL = "https://ebible.org/download.php"
 OUT_DIR = "/Users/allanrodriguez/Documents/XML Bibles/Philippines"
+USER_AGENT = "UECFI-Presenter-Bible-Fetcher/1.0"
 
 
 def safe_filename(text: str) -> str:
@@ -41,23 +43,51 @@ def inject_usfx_metadata(xml_text: str, title: str, language: str, abbr: str, co
     return xml_text[:insert_pos] + meta_block + xml_text[insert_pos:]
 
 
+def fetch_philippine_ids() -> list[str]:
+    print(f"Fetching Philippine translation list from {DOWNLOAD_PAGE_URL} ...")
+    req = urllib.request.Request(DOWNLOAD_PAGE_URL, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        html = resp.read().decode("utf-8", errors="replace")
+
+    raw_ids = re.findall(
+        r"<tr[^>]*>.*?Philippines.*?details\.php\?id=([^&'\"]+).*?</tr>",
+        html,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    seen = set()
+    unique_ids = []
+    for tid in raw_ids:
+        tid = tid.strip()
+        if tid and tid not in seen:
+            seen.add(tid)
+            unique_ids.append(tid)
+    return unique_ids
+
+
 def main() -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
-    print(f"Fetching catalog from {CATALOG_URL} ...")
-    req = urllib.request.Request(CATALOG_URL, headers={"User-Agent": "UECFI-Presenter-Bible-Fetcher/1.0"})
+    ph_ids = fetch_philippine_ids()
+
+    print(f"Fetching catalog metadata from {CATALOG_URL} ...")
+    req = urllib.request.Request(CATALOG_URL, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=30) as resp:
         csv_bytes = resp.read()
 
     text = csv_bytes.decode("utf-8-sig")
-    reader = csv.DictReader(io.StringIO(text))
+    by_id = {}
+    for row in csv.DictReader(io.StringIO(text)):
+        tid = (row.get("translationId") or "").strip()
+        if tid:
+            by_id[tid] = row
 
     ph_rows = []
-    for row in reader:
+    for tid in ph_ids:
+        row = by_id.get(tid)
+        if not row:
+            continue
         if (row.get("downloadable") or "").strip().lower() != "true":
             continue
-        desc = (row.get("description") or "").lower()
-        if "philippines" in desc or "philippine" in desc:
-            ph_rows.append(row)
+        ph_rows.append(row)
 
     print(f"Found {len(ph_rows)} downloadable Philippine translations.")
     used_abbrs = set()
@@ -81,9 +111,16 @@ def main() -> None:
             suffix += 1
         used_abbrs.add(abbr)
 
+        out_name = safe_filename(f"{lang} - {short_title} ({abbr})") + ".xml"
+        out_path = os.path.join(OUT_DIR, out_name)
+        if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
+            ok_count += 1
+            print(f"[{idx}/{len(ph_rows)}] EXISTS {abbr} -> {out_name}")
+            continue
+
         zip_url = f"https://ebible.org/Scriptures/{tid}_usfx.zip"
         try:
-            zreq = urllib.request.Request(zip_url, headers={"User-Agent": "UECFI-Presenter-Bible-Fetcher/1.0"})
+            zreq = urllib.request.Request(zip_url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(zreq, timeout=60) as zresp:
                 zbytes = zresp.read()
         except urllib.error.HTTPError as e:
