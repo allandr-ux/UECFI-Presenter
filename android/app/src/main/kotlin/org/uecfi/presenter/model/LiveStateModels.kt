@@ -108,6 +108,8 @@ data class BibleChapterModel(
 @Serializable
 data class BibleBookModel(
   val name: String = "",
+  val englishName: String? = null,
+  val code: String? = null,
   val chapters: List<BibleChapterModel> = emptyList(),
 )
 

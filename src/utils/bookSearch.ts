@@ -2,88 +2,97 @@ import type { BibleBook, BibleVersion } from '../../shared/types';
 import { CANONICAL_BIBLE_BOOKS } from './bibleXmlParser';
 
 /**
- * Canonical 66-book aliases (English, common abbreviations, Tagalog/Kapampangan variants)
+ * Canonical 66-book aliases (English, common abbreviations, Philippine languages, Spanish, Indonesian)
  * indexed 0..65 so searching in English or local languages finds the right book in any Bible.
  */
 const CANONICAL_ALIASES: string[][] = [
-  ['genesis', 'gen', 'ge', 'gn'],
-  ['exodus', 'exod', 'ex', 'exodo'],
-  ['leviticus', 'lev', 'le', 'lv', 'levitico'],
-  ['numbers', 'num', 'nu', 'nm', 'bilang', 'numero'],
-  ['deuteronomy', 'deut', 'dt', 'deuteronomio'],
-  ['joshua', 'josh', 'jos', 'josue'],
-  ['judges', 'judg', 'jdg', 'hukom'],
+  ['genesis', 'gen', 'ge', 'gn', 'kejadian'],
+  ['exodus', 'exod', 'ex', 'exodo', 'keluaran'],
+  ['leviticus', 'lev', 'le', 'lv', 'levitico', 'imamat'],
+  ['numbers', 'num', 'nu', 'nm', 'bilang', 'numero', 'numeros', 'mga numero', 'bilangan'],
+  ['deuteronomy', 'deut', 'dt', 'deuteronomio', 'ulangan'],
+  ['joshua', 'josh', 'jos', 'josue', 'yosua'],
+  ['judges', 'judg', 'jdg', 'hukom', 'mga hukom', 'jueces', 'hakim hakim', 'ukom'],
   ['ruth', 'ru', 'rut'],
   ['1 samuel', '1sam', '1sa', '1s'],
   ['2 samuel', '2sam', '2sa', '2s'],
-  ['1 kings', '1kgs', '1ki', '1k', '1 hari'],
-  ['2 kings', '2kgs', '2ki', '2k', '2 hari'],
-  ['1 chronicles', '1chr', '1ch', '1 cronica'],
-  ['2 chronicles', '2chr', '2ch', '2 cronica'],
+  ['1 kings', '1kgs', '1ki', '1k', '1 hari', '1 reyes', '1 raja raja', '1 ar ari'],
+  ['2 kings', '2kgs', '2ki', '2k', '2 hari', '2 reyes', '2 raja raja', '2 ar ari'],
+  ['1 chronicles', '1chr', '1ch', '1 cronica', '1 cronicas', '1 tawarikh'],
+  ['2 chronicles', '2chr', '2ch', '2 cronica', '2 cronicas', '2 tawarikh'],
   ['ezra', 'ezr', 'esdras'],
   ['nehemiah', 'neh', 'ne', 'nehemias'],
   ['esther', 'est', 'ester'],
-  ['job', 'jb'],
-  ['psalms', 'psalm', 'ps', 'psa', 'awit', 'salmo', 'dalit'],
-  ['proverbs', 'prov', 'pr', 'kawikaan', 'kasebian'],
-  ['ecclesiastes', 'eccl', 'ecc', 'ec', 'mangangaral', 'eclesiastes'],
-  ['song of solomon', 'song', 'sos', 'canticle', 'awit ng mga awit'],
-  ['isaiah', 'isa', 'is', 'isaias'],
-  ['jeremiah', 'jer', 'je', 'jeremias'],
-  ['lamentations', 'lam', 'la', 'panaghoy', 'lamentaciones'],
-  ['ezekiel', 'ezek', 'eze', 'ezk', 'ezequiel'],
+  ['job', 'jb', 'ayub'],
+  ['psalms', 'psalm', 'ps', 'psa', 'awit', 'salmo', 'salmos', 'dalit', 'mazmur'],
+  ['proverbs', 'prov', 'pr', 'kawikaan', 'kasebian', 'proverbios', 'panultihon', 'amsal', 'pagsasao'],
+  ['ecclesiastes', 'eccl', 'ecc', 'ec', 'mangangaral', 'eclesiastes', 'magwawali', 'pengkhotbah'],
+  ['song of solomon', 'song', 'sos', 'canticle', 'awit ng mga awit', 'cantares', 'awit ni salomon', 'kidung agung'],
+  ['isaiah', 'isa', 'is', 'isaias', 'yesaya'],
+  ['jeremiah', 'jer', 'je', 'jeremias', 'yeremia'],
+  ['lamentations', 'lam', 'la', 'panaghoy', 'lamentaciones', 'pagbangotan', 'ratapan'],
+  ['ezekiel', 'ezek', 'eze', 'ezk', 'ezequiel', 'yehezkiel'],
   ['daniel', 'dan', 'da', 'dn'],
   ['hosea', 'hos', 'ho', 'oseas'],
-  ['joel', 'jl'],
+  ['joel', 'jl', 'yoel'],
   ['amos', 'am'],
-  ['obadiah', 'obad', 'ob', 'abdias'],
-  ['jonah', 'jon', 'jnh', 'jonas'],
-  ['micah', 'mic', 'mi', 'miqueas'],
+  ['obadiah', 'obad', 'ob', 'abdias', 'obaja'],
+  ['jonah', 'jon', 'jnh', 'jonas', 'yunus'],
+  ['micah', 'mic', 'mi', 'miqueas', 'mikha'],
   ['nahum', 'nah', 'na'],
-  ['habakkuk', 'hab', 'hb', 'habacuc'],
-  ['zephaniah', 'zeph', 'zep', 'sofonia'],
-  ['haggai', 'hag', 'hg', 'hageo'],
-  ['zechariah', 'zech', 'zec', 'zacarias'],
-  ['malachi', 'mal', 'ml', 'malaquias'],
-  ['matthew', 'matt', 'mt', 'mateo', 'mateu'],
-  ['mark', 'mk', 'mr', 'marcos'],
-  ['luke', 'lk', 'lu', 'lucas'],
-  ['john', 'jn', 'jhn', 'juan'],
-  ['acts', 'ac', 'gawa', 'ding dapat'],
-  ['romans', 'rom', 'ro', 'rm', 'roma'],
-  ['1 corinthians', '1cor', '1co', '1 corinto'],
-  ['2 corinthians', '2cor', '2co', '2 corinto'],
-  ['galatians', 'gal', 'ga', 'galacia'],
-  ['ephesians', 'eph', 'efeso'],
-  ['philippians', 'phil', 'php', 'filipos'],
-  ['colossians', 'col', 'colosas'],
-  ['1 thessalonians', '1thess', '1th', '1 tesalonica'],
-  ['2 thessalonians', '2thess', '2th', '2 tesalonica'],
-  ['1 timothy', '1tim', '1ti', '1 timoteo'],
-  ['2 timothy', '2tim', '2ti', '2 timoteo'],
+  ['habakkuk', 'hab', 'hb', 'habacuc', 'habakuk'],
+  ['zephaniah', 'zeph', 'zep', 'sofonia', 'sofonias', 'zefanya'],
+  ['haggai', 'hag', 'hg', 'hageo', 'hagai'],
+  ['zechariah', 'zech', 'zec', 'zacarias', 'zakharia'],
+  ['malachi', 'mal', 'ml', 'malaquias', 'maleakhi'],
+  ['matthew', 'matt', 'mt', 'mateo', 'mateu', 'matius'],
+  ['mark', 'mk', 'mr', 'marcos', 'markus'],
+  ['luke', 'lk', 'lu', 'lucas', 'lukas'],
+  ['john', 'jn', 'jhn', 'juan', 'yohanes'],
+  ['acts', 'ac', 'gawa', 'ding dapat', 'hechos', 'mga buhat', 'binuhatan', 'aramid', 'kisah para rasul'],
+  ['romans', 'rom', 'ro', 'rm', 'roma', 'romanos'],
+  ['1 corinthians', '1cor', '1co', '1 corinto', '1 corintios', '1 korintus'],
+  ['2 corinthians', '2cor', '2co', '2 corinto', '2 corintios', '2 korintus'],
+  ['galatians', 'gal', 'ga', 'galacia', 'galatas', 'galatia'],
+  ['ephesians', 'eph', 'efeso', 'efesios', 'efesus'],
+  ['philippians', 'phil', 'php', 'filipos', 'filipenses', 'filipi'],
+  ['colossians', 'col', 'colosas', 'colosenses', 'kolose'],
+  ['1 thessalonians', '1thess', '1th', '1 tesalonica', '1 tesalonicenses', '1 tesalonika'],
+  ['2 thessalonians', '2thess', '2th', '2 tesalonica', '2 tesalonicenses', '2 tesalonika'],
+  ['1 timothy', '1tim', '1ti', '1 timoteo', '1 timotius'],
+  ['2 timothy', '2tim', '2ti', '2 timoteo', '2 timotius'],
   ['titus', 'tit', 'tito'],
   ['philemon', 'phlm', 'phm', 'filemon'],
-  ['hebrews', 'heb', 'hebreo'],
-  ['james', 'jas', 'jm', 'santiago'],
-  ['1 peter', '1pet', '1pe', '1p', '1 pedro'],
-  ['2 peter', '2pet', '2pe', '2p', '2 pedro'],
-  ['1 john', '1jn', '1jhn', '1jo', '1 juan'],
-  ['2 john', '2jn', '2jhn', '2jo', '2 juan'],
-  ['3 john', '3jn', '3jhn', '3jo', '3 juan'],
-  ['jude', 'jud', 'judas'],
-  ['revelation', 'rev', 're', 'apocalypse', 'apocalipsis', 'pahayag', 'kapahayagan']
+  ['hebrews', 'heb', 'hebreo', 'hebreos', 'ibrani'],
+  ['james', 'jas', 'jm', 'santiago', 'yakobus'],
+  ['1 peter', '1pet', '1pe', '1p', '1 pedro', '1 petrus'],
+  ['2 peter', '2pet', '2pe', '2p', '2 pedro', '2 petrus'],
+  ['1 john', '1jn', '1jhn', '1jo', '1 juan', '1 yohanes'],
+  ['2 john', '2jn', '2jhn', '2jo', '2 juan', '2 yohanes'],
+  ['3 john', '3jn', '3jhn', '3jo', '3 juan', '3 yohanes'],
+  ['jude', 'jud', 'judas', 'yudas'],
+  ['revelation', 'rev', 're', 'apocalypse', 'apocalipsis', 'pahayag', 'kapahayagan', 'bugna', 'paltiing', 'wahyu']
 ];
 
+/**
+ * Normalizes a book name or query by folding diacritics, preserving Unicode letters/numbers,
+ * and unifying leading Roman numerals and English ordinals (e.g. "II Corinto" -> "2 corinto").
+ */
 function normalize(str: string): string {
   return str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .replace(/^(?:iii|3rd|third)\s+/, '3 ')
+    .replace(/^(?:ii|2nd|second)\s+/, '2 ')
+    .replace(/^(?:i|1st|first)\s+/, '1 ');
 }
 
 function compact(str: string): string {
-  return str.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return normalize(str).replace(/\s+/g, '');
 }
 
 /**

@@ -54,8 +54,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.uecfi.presenter.data.BibleBookSearch
+import org.uecfi.presenter.data.BibleTestament
 import org.uecfi.presenter.model.BibleSyncBundle
 import org.uecfi.presenter.model.LiveState
+
+private enum class TestamentFilter(val label: String) {
+  ALL("All"),
+  OLD("Old"),
+  NEW("New"),
+}
 
 private val BgDark = Color(0xFF070A10)
 private val SurfaceElevated = Color(0xFF171E2E)
@@ -100,8 +107,17 @@ fun VerseSelectorModal(
   }
 
   var query by remember { mutableStateOf("") }
+  var testamentFilter by remember { mutableStateOf(TestamentFilter.ALL) }
   var selectedBookIdx by remember { mutableIntStateOf(liveVerseRef?.first ?: 0) }
   var selectedChapterNum by remember { mutableIntStateOf(liveVerseRef?.second ?: 1) }
+
+  // Precompute OT/NT classification once per Bible load so speakers can filter quickly.
+  val bookTestaments = remember(books) {
+    books.mapIndexed { idx, book -> BibleBookSearch.resolveTestament(book, idx, books.size) }
+  }
+  val hasOldAndNew = remember(bookTestaments) {
+    bookTestaments.any { it == BibleTestament.OLD } && bookTestaments.any { it == BibleTestament.NEW }
+  }
 
   // Sync highlighted Book/Chapter when Desktop's live verse changes (while user isn't typing a book filter)
   LaunchedEffect(liveVerseRef) {
@@ -111,13 +127,18 @@ fun VerseSelectorModal(
     }
   }
 
-  val rankedBooks = remember(books, query, secondaryBible) {
-    BibleBookSearch.smartSearchBooks(books, query, secondaryBible)
+  val rankedBooks = remember(books, query, secondaryBible, testamentFilter, bookTestaments) {
+    val allRanked = BibleBookSearch.smartSearchBooks(books, query, secondaryBible)
+    when (testamentFilter) {
+      TestamentFilter.ALL -> allRanked
+      TestamentFilter.OLD -> allRanked.filter { bookTestaments.getOrNull(it.idx) == BibleTestament.OLD }
+      TestamentFilter.NEW -> allRanked.filter { bookTestaments.getOrNull(it.idx) == BibleTestament.NEW }
+    }
   }
 
-  // Keep selectedBookIdx valid and auto-select top ranked book while typing
-  LaunchedEffect(query, rankedBooks) {
-    if (query.isNotBlank() && rankedBooks.isNotEmpty()) {
+  // Keep selectedBookIdx valid and auto-select top ranked book while typing or switching testament
+  LaunchedEffect(query, testamentFilter, rankedBooks) {
+    if (rankedBooks.isNotEmpty() && (query.isNotBlank() || rankedBooks.none { it.idx == selectedBookIdx })) {
       val top = rankedBooks.first()
       if (top.idx != selectedBookIdx) {
         selectedBookIdx = top.idx
@@ -248,7 +269,7 @@ fun VerseSelectorModal(
           // Toolbar
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Start,
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
@@ -260,7 +281,37 @@ fun VerseSelectorModal(
               style = MaterialTheme.typography.titleMedium,
               color = TextPrimary,
               fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f, fill = false),
             )
+            if (hasOldAndNew) {
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                TestamentFilter.entries.forEach { option ->
+                  val active = testamentFilter == option
+                  Surface(
+                    onClick = { testamentFilter = option },
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (active) AccentSky.copy(alpha = 0.22f) else SurfaceElevated,
+                    border = BorderStroke(
+                      1.dp,
+                      if (active) AccentSky.copy(alpha = 0.7f) else BorderSubtle,
+                    ),
+                  ) {
+                    Text(
+                      text = option.label,
+                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                      color = if (active) Color.White else TextMuted,
+                      fontSize = 12.sp,
+                      fontWeight = FontWeight.SemiBold,
+                    )
+                  }
+                }
+              }
+            }
           }
 
           // 3-Column Grid

@@ -1,9 +1,15 @@
 package org.uecfi.presenter.data
 
+import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.min
 import org.uecfi.presenter.model.BibleBookModel
 import org.uecfi.presenter.model.BibleVersionModel
+
+enum class BibleTestament {
+  OLD,
+  NEW,
+}
 
 data class RankedBibleBook(
   val book: BibleBookModel,
@@ -13,88 +19,141 @@ data class RankedBibleBook(
 
 /**
  * Port of Desktop `src/utils/bookSearch.ts` so book-name filtering on Android matches
- * the Desktop Bible tab (English names, abbreviations, Tagalog/Kapampangan aliases,
- * subsequence matching, and typo tolerance).
+ * the Desktop Bible tab (English names, abbreviations, multilingual aliases,
+ * Unicode/accent folding, Roman numerals, subsequence matching, and typo tolerance).
  */
 object BibleBookSearch {
+  // Indices 0..38 are Old Testament (GEN..MAL); 39..65 are New Testament (MAT..REV).
+  private val CANONICAL_CODES: List<String> = listOf(
+    "GEN", "EXO", "LEV", "NUM", "DEU", "JOS", "JDG", "RUT", "1SA", "2SA",
+    "1KI", "2KI", "1CH", "2CH", "EZR", "NEH", "EST", "JOB", "PSA", "PRO",
+    "ECC", "SNG", "ISA", "JER", "LAM", "EZK", "DAN", "HOS", "JOL", "AMO",
+    "OBA", "JON", "MIC", "NAM", "HAB", "ZEP", "HAG", "ZEC", "MAL",
+    "MAT", "MRK", "LUK", "JHN", "ACT", "ROM", "1CO", "2CO", "GAL", "EPH",
+    "PHP", "COL", "1TH", "2TH", "1TI", "2TI", "TIT", "PHM", "HEB", "JAS",
+    "1PE", "2PE", "1JN", "2JN", "3JN", "JUD", "REV",
+  )
+  private val CODE_TO_INDEX: Map<String, Int> =
+    CANONICAL_CODES.withIndex().associate { (idx, code) -> code to idx }
+
   private val CANONICAL_ALIASES: List<List<String>> = listOf(
-    listOf("genesis", "gen", "ge", "gn"),
-    listOf("exodus", "exod", "ex", "exodo"),
-    listOf("leviticus", "lev", "le", "lv", "levitico"),
-    listOf("numbers", "num", "nu", "nm", "bilang", "numero"),
-    listOf("deuteronomy", "deut", "dt", "deuteronomio"),
-    listOf("joshua", "josh", "jos", "josue"),
-    listOf("judges", "judg", "jdg", "hukom"),
+    listOf("genesis", "gen", "ge", "gn", "kejadian"),
+    listOf("exodus", "exod", "ex", "exodo", "keluaran"),
+    listOf("leviticus", "lev", "le", "lv", "levitico", "imamat"),
+    listOf("numbers", "num", "nu", "nm", "bilang", "numero", "numeros", "mga numero", "bilangan"),
+    listOf("deuteronomy", "deut", "dt", "deuteronomio", "ulangan"),
+    listOf("joshua", "josh", "jos", "josue", "yosua"),
+    listOf("judges", "judg", "jdg", "hukom", "mga hukom", "jueces", "hakim hakim", "ukom"),
     listOf("ruth", "ru", "rut"),
     listOf("1 samuel", "1sam", "1sa", "1s"),
     listOf("2 samuel", "2sam", "2sa", "2s"),
-    listOf("1 kings", "1kgs", "1ki", "1k", "1 hari"),
-    listOf("2 kings", "2kgs", "2ki", "2k", "2 hari"),
-    listOf("1 chronicles", "1chr", "1ch", "1 cronica"),
-    listOf("2 chronicles", "2chr", "2ch", "2 cronica"),
+    listOf("1 kings", "1kgs", "1ki", "1k", "1 hari", "1 reyes", "1 raja raja", "1 ar ari"),
+    listOf("2 kings", "2kgs", "2ki", "2k", "2 hari", "2 reyes", "2 raja raja", "2 ar ari"),
+    listOf("1 chronicles", "1chr", "1ch", "1 cronica", "1 cronicas", "1 tawarikh"),
+    listOf("2 chronicles", "2chr", "2ch", "2 cronica", "2 cronicas", "2 tawarikh"),
     listOf("ezra", "ezr", "esdras"),
     listOf("nehemiah", "neh", "ne", "nehemias"),
     listOf("esther", "est", "ester"),
-    listOf("job", "jb"),
-    listOf("psalms", "psalm", "ps", "psa", "awit", "salmo", "dalit"),
-    listOf("proverbs", "prov", "pr", "kawikaan", "kasebian"),
-    listOf("ecclesiastes", "eccl", "ecc", "ec", "mangangaral", "eclesiastes"),
-    listOf("song of solomon", "song", "sos", "canticle", "awit ng mga awit"),
-    listOf("isaiah", "isa", "is", "isaias"),
-    listOf("jeremiah", "jer", "je", "jeremias"),
-    listOf("lamentations", "lam", "la", "panaghoy", "lamentaciones"),
-    listOf("ezekiel", "ezek", "eze", "ezk", "ezequiel"),
+    listOf("job", "jb", "ayub"),
+    listOf("psalms", "psalm", "ps", "psa", "awit", "salmo", "salmos", "dalit", "mazmur"),
+    listOf("proverbs", "prov", "pr", "kawikaan", "kasebian", "proverbios", "panultihon", "amsal", "pagsasao"),
+    listOf("ecclesiastes", "eccl", "ecc", "ec", "mangangaral", "eclesiastes", "magwawali", "pengkhotbah"),
+    listOf("song of solomon", "song", "sos", "canticle", "awit ng mga awit", "cantares", "awit ni salomon", "kidung agung"),
+    listOf("isaiah", "isa", "is", "isaias", "yesaya"),
+    listOf("jeremiah", "jer", "je", "jeremias", "yeremia"),
+    listOf("lamentations", "lam", "la", "panaghoy", "lamentaciones", "pagbangotan", "ratapan"),
+    listOf("ezekiel", "ezek", "eze", "ezk", "ezequiel", "yehezkiel"),
     listOf("daniel", "dan", "da", "dn"),
     listOf("hosea", "hos", "ho", "oseas"),
-    listOf("joel", "jl"),
+    listOf("joel", "jl", "yoel"),
     listOf("amos", "am"),
-    listOf("obadiah", "obad", "ob", "abdias"),
-    listOf("jonah", "jon", "jnh", "jonas"),
-    listOf("micah", "mic", "mi", "miqueas"),
+    listOf("obadiah", "obad", "ob", "abdias", "obaja"),
+    listOf("jonah", "jon", "jnh", "jonas", "yunus"),
+    listOf("micah", "mic", "mi", "miqueas", "mikha"),
     listOf("nahum", "nah", "na"),
-    listOf("habakkuk", "hab", "hb", "habacuc"),
-    listOf("zephaniah", "zeph", "zep", "sofonia"),
-    listOf("haggai", "hag", "hg", "hageo"),
-    listOf("zechariah", "zech", "zec", "zacarias"),
-    listOf("malachi", "mal", "ml", "malaquias"),
-    listOf("matthew", "matt", "mt", "mateo", "mateu"),
-    listOf("mark", "mk", "mr", "marcos"),
-    listOf("luke", "lk", "lu", "lucas"),
-    listOf("john", "jn", "jhn", "juan"),
-    listOf("acts", "ac", "gawa", "ding dapat"),
-    listOf("romans", "rom", "ro", "rm", "roma"),
-    listOf("1 corinthians", "1cor", "1co", "1 corinto"),
-    listOf("2 corinthians", "2cor", "2co", "2 corinto"),
-    listOf("galatians", "gal", "ga", "galacia"),
-    listOf("ephesians", "eph", "efeso"),
-    listOf("philippians", "phil", "php", "filipos"),
-    listOf("colossians", "col", "colosas"),
-    listOf("1 thessalonians", "1thess", "1th", "1 tesalonica"),
-    listOf("2 thessalonians", "2thess", "2th", "2 tesalonica"),
-    listOf("1 timothy", "1tim", "1ti", "1 timoteo"),
-    listOf("2 timothy", "2tim", "2ti", "2 timoteo"),
+    listOf("habakkuk", "hab", "hb", "habacuc", "habakuk"),
+    listOf("zephaniah", "zeph", "zep", "sofonia", "sofonias", "zefanya"),
+    listOf("haggai", "hag", "hg", "hageo", "hagai"),
+    listOf("zechariah", "zech", "zec", "zacarias", "zakharia"),
+    listOf("malachi", "mal", "ml", "malaquias", "maleakhi"),
+    listOf("matthew", "matt", "mt", "mateo", "mateu", "matius"),
+    listOf("mark", "mk", "mr", "marcos", "markus"),
+    listOf("luke", "lk", "lu", "lucas", "lukas"),
+    listOf("john", "jn", "jhn", "juan", "yohanes"),
+    listOf("acts", "ac", "gawa", "ding dapat", "hechos", "mga buhat", "binuhatan", "aramid", "kisah para rasul"),
+    listOf("romans", "rom", "ro", "rm", "roma", "romanos"),
+    listOf("1 corinthians", "1cor", "1co", "1 corinto", "1 corintios", "1 korintus"),
+    listOf("2 corinthians", "2cor", "2co", "2 corinto", "2 corintios", "2 korintus"),
+    listOf("galatians", "gal", "ga", "galacia", "galatas", "galatia"),
+    listOf("ephesians", "eph", "efeso", "efesios", "efesus"),
+    listOf("philippians", "phil", "php", "filipos", "filipenses", "filipi"),
+    listOf("colossians", "col", "colosas", "colosenses", "kolose"),
+    listOf("1 thessalonians", "1thess", "1th", "1 tesalonica", "1 tesalonicenses", "1 tesalonika"),
+    listOf("2 thessalonians", "2thess", "2th", "2 tesalonica", "2 tesalonicenses", "2 tesalonika"),
+    listOf("1 timothy", "1tim", "1ti", "1 timoteo", "1 timotius"),
+    listOf("2 timothy", "2tim", "2ti", "2 timoteo", "2 timotius"),
     listOf("titus", "tit", "tito"),
     listOf("philemon", "phlm", "phm", "filemon"),
-    listOf("hebrews", "heb", "hebreo"),
-    listOf("james", "jas", "jm", "santiago"),
-    listOf("1 peter", "1pet", "1pe", "1p", "1 pedro"),
-    listOf("2 peter", "2pet", "2pe", "2p", "2 pedro"),
-    listOf("1 john", "1jn", "1jhn", "1jo", "1 juan"),
-    listOf("2 john", "2jn", "2jhn", "2jo", "2 juan"),
-    listOf("3 john", "3jn", "3jhn", "3jo", "3 juan"),
-    listOf("jude", "jud", "judas"),
-    listOf("revelation", "rev", "re", "apocalypse", "apocalipsis", "pahayag", "kapahayagan"),
+    listOf("hebrews", "heb", "hebreo", "hebreos", "ibrani"),
+    listOf("james", "jas", "jm", "santiago", "yakobus"),
+    listOf("1 peter", "1pet", "1pe", "1p", "1 pedro", "1 petrus"),
+    listOf("2 peter", "2pet", "2pe", "2p", "2 pedro", "2 petrus"),
+    listOf("1 john", "1jn", "1jhn", "1jo", "1 juan", "1 yohanes"),
+    listOf("2 john", "2jn", "2jhn", "2jo", "2 juan", "2 yohanes"),
+    listOf("3 john", "3jn", "3jhn", "3jo", "3 juan", "3 yohanes"),
+    listOf("jude", "jud", "judas", "yudas"),
+    listOf("revelation", "rev", "re", "apocalypse", "apocalipsis", "pahayag", "kapahayagan", "bugna", "paltiing", "wahyu"),
   )
 
-  private val NON_ALNUM_SPACE = Regex("[^a-z0-9\\s]")
+  private val COMBINING_MARKS = Regex("\\p{Mn}+")
+  private val NON_ALNUM_SPACE = Regex("[^\\p{L}\\p{N}\\s]")
   private val MULTI_SPACE = Regex("\\s+")
-  private val NON_ALNUM = Regex("[^a-z0-9]")
+  private val LEADING_THREE = Regex("^(?:iii|3rd|third)\\s+")
+  private val LEADING_TWO = Regex("^(?:ii|2nd|second)\\s+")
+  private val LEADING_ONE = Regex("^(?:i|1st|first)\\s+")
 
-  private fun normalize(str: String): String =
-    str.lowercase().replace(NON_ALNUM_SPACE, " ").replace(MULTI_SPACE, " ").trim()
+  private val ALIAS_TO_INDEX: Map<String, Int> by lazy {
+    buildMap {
+      CANONICAL_ALIASES.forEachIndexed { idx, aliases ->
+        aliases.forEach { alias ->
+          putIfAbsent(normalize(alias), idx)
+        }
+      }
+    }
+  }
+
+  private fun normalize(str: String): String {
+    val folded = Normalizer.normalize(str, Normalizer.Form.NFD)
+      .replace(COMBINING_MARKS, "")
+      .lowercase()
+      .replace(NON_ALNUM_SPACE, " ")
+      .replace(MULTI_SPACE, " ")
+      .trim()
+    return folded
+      .replace(LEADING_THREE, "3 ")
+      .replace(LEADING_TWO, "2 ")
+      .replace(LEADING_ONE, "1 ")
+  }
 
   private fun compact(str: String): String =
-    str.lowercase().replace(NON_ALNUM, "")
+    normalize(str).replace(" ", "")
+
+  /**
+   * Resolves whether a book belongs to the Old Testament (indices 0..38) or New Testament (39..65),
+   * using canonical USFM code first, then English/localized alias lookup, then 66-book position.
+   */
+  fun resolveTestament(book: BibleBookModel, idx: Int, totalBooks: Int): BibleTestament? {
+    val codeIdx = book.code?.trim()?.uppercase()?.let { CODE_TO_INDEX[it] }
+    val canonicalIdx = codeIdx
+      ?: book.englishName?.let { ALIAS_TO_INDEX[normalize(it)] }
+      ?: ALIAS_TO_INDEX[normalize(book.name)]
+      ?: if (totalBooks == 66 && idx in 0..65) idx else null
+    return when {
+      canonicalIdx == null -> null
+      canonicalIdx < 39 -> BibleTestament.OLD
+      else -> BibleTestament.NEW
+    }
+  }
 
   private fun subsequenceScore(needle: String, haystack: String): Double {
     if (needle.isEmpty()) return 0.0
@@ -176,6 +235,19 @@ object BibleBookSearch {
     books.forEachIndexed { idx, book ->
       var best = scoreTarget(qNorm, qCompact, book.name)
 
+      if (!book.englishName.isNullOrBlank()) {
+        val engScore = scoreTarget(qNorm, qCompact, book.englishName)
+        if (engScore > best) {
+          best = engScore - 1.0
+        }
+      }
+      if (!book.code.isNullOrBlank()) {
+        val codeScore = scoreTarget(qNorm, qCompact, book.code)
+        if (codeScore > best) {
+          best = codeScore - 3.0
+        }
+      }
+
       val secBook = secondaryBible?.books?.getOrNull(idx)
       if (secBook != null) {
         val secScore = scoreTarget(qNorm, qCompact, secBook.name)
@@ -184,8 +256,10 @@ object BibleBookSearch {
         }
       }
 
-      if (hasCanonical66 && idx < CANONICAL_ALIASES.size) {
-        for (alias in CANONICAL_ALIASES[idx]) {
+      val canonicalIdx = book.code?.trim()?.uppercase()?.let { CODE_TO_INDEX[it] }
+        ?: if (hasCanonical66) idx else -1
+      if (canonicalIdx in CANONICAL_ALIASES.indices) {
+        for (alias in CANONICAL_ALIASES[canonicalIdx]) {
           val aliasScore = scoreTarget(qNorm, qCompact, alias)
           if (aliasScore > best) {
             best = aliasScore - 5.0
