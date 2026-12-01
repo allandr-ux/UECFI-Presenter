@@ -94,6 +94,12 @@
       "dist/**/*",
       "dist-electron/**/*"
     ],
+    "extraResources": [
+      {
+        "from": "resources/scrcpy",
+        "to": "scrcpy"
+      }
+    ],
     "mac": {
       "icon": "build/icon-mac.png",
       "category": "public.app-category.utilities",

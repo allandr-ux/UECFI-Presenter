@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../utils/cn';
 import {
+  isScrcpyDeviceId,
+  makeScrcpyDeviceId,
+  openScrcpyCameraStream
+} from '../utils/scrcpyStream';
+import {
   ArrowDown,
   ArrowUp,
   Bell,
@@ -1848,6 +1853,9 @@ export const OperatorConsole: React.FC = () => {
       deviceId: string,
       previewOnly = false
     ): Promise<MediaStream | null> => {
+      if (isScrcpyDeviceId(deviceId)) {
+        return await openScrcpyCameraStream(deviceId, previewOnly);
+      }
       if (!navigator.mediaDevices?.getUserMedia) return null;
       const tiers: MediaTrackConstraints[] = previewOnly
         ? [
@@ -2000,7 +2008,10 @@ export const OperatorConsole: React.FC = () => {
           const cams = devs
             .filter((d) => d.kind === 'videoinput')
             .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Camera ${i + 1}` }));
-          setOverflowCameras(cams);
+          setOverflowCameras((prev) => [
+            ...cams,
+            ...prev.filter((c) => isScrcpyDeviceId(c.deviceId))
+          ]);
           const mics = devs
             .filter((d) => d.kind === 'audioinput' && d.deviceId)
             .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Audio Input ${i + 1}` }));
@@ -2018,6 +2029,21 @@ export const OperatorConsole: React.FC = () => {
         })
         .catch(() => {});
     }
+    window.presenterAPI
+      ?.scrcpyListDevicesWithCameras?.()
+      .then((devices) => {
+        const scrcpyCams = devices.flatMap((dev) =>
+          dev.cameras.map((cam) => ({
+            deviceId: makeScrcpyDeviceId(dev.serial, cam.id),
+            label: `Android (${dev.model}) — ${cam.facing} cam ${cam.id}${cam.resolution ? ` (${cam.resolution})` : ''}`
+          }))
+        );
+        setOverflowCameras((prev) => [
+          ...prev.filter((c) => !isScrcpyDeviceId(c.deviceId)),
+          ...scrcpyCams
+        ]);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {

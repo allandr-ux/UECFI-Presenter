@@ -7,6 +7,13 @@ import type {
   ProgramItem,
   RemoteCommandMessage,
   RemoteConnectionInfo,
+  ScrcpyDeviceWithCameras,
+  ScrcpyQrPairSession,
+  ScrcpyQrPairStatus,
+  ScrcpyStartCameraOptions,
+  ScrcpyStartCameraResult,
+  ScrcpyStatus,
+  ScrcpyWirelessResult,
   WhitelistedDevice
 } from '../shared/types';
 
@@ -60,6 +67,15 @@ export interface PresenterAPI {
   getChatHistory: () => Promise<OperatorChatMessage[]>;
   sendChatMessage: (text: string) => void;
   onChatMessage: (callback: (msg: OperatorChatMessage) => void) => () => void;
+  scrcpyGetStatus: () => Promise<ScrcpyStatus>;
+  scrcpyListDevicesWithCameras: () => Promise<ScrcpyDeviceWithCameras[]>;
+  scrcpyStartCamera: (options: ScrcpyStartCameraOptions) => Promise<ScrcpyStartCameraResult>;
+  scrcpyStopCamera: (streamId: string) => Promise<void>;
+  scrcpyPairWireless: (address: string, pairingCode: string) => Promise<ScrcpyWirelessResult>;
+  scrcpyConnectWireless: (address: string) => Promise<ScrcpyWirelessResult>;
+  scrcpyStartQrPairing: () => Promise<ScrcpyQrPairSession>;
+  scrcpyGetQrPairingStatus: (sessionId: string) => Promise<ScrcpyQrPairStatus>;
+  scrcpyCancelQrPairing: (sessionId: string) => Promise<void>;
 }
 
 declare global {

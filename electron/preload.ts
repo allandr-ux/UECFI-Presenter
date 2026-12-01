@@ -7,6 +7,13 @@ import type {
   ProgramItem,
   RemoteCommandMessage,
   RemoteConnectionInfo,
+  ScrcpyDeviceWithCameras,
+  ScrcpyQrPairSession,
+  ScrcpyQrPairStatus,
+  ScrcpyStartCameraOptions,
+  ScrcpyStartCameraResult,
+  ScrcpyStatus,
+  ScrcpyWirelessResult,
   WhitelistedDevice
 } from '../shared/types';
 
@@ -119,5 +126,22 @@ contextBridge.exposeInMainWorld('presenterAPI', {
       callback(msg);
     ipcRenderer.on('remote:chatMessage', handler);
     return () => ipcRenderer.removeListener('remote:chatMessage', handler);
-  }
+  },
+  scrcpyGetStatus: (): Promise<ScrcpyStatus> => ipcRenderer.invoke('scrcpy:status'),
+  scrcpyListDevicesWithCameras: (): Promise<ScrcpyDeviceWithCameras[]> =>
+    ipcRenderer.invoke('scrcpy:listDevicesWithCameras'),
+  scrcpyStartCamera: (options: ScrcpyStartCameraOptions): Promise<ScrcpyStartCameraResult> =>
+    ipcRenderer.invoke('scrcpy:startCamera', options),
+  scrcpyStopCamera: (streamId: string): Promise<void> =>
+    ipcRenderer.invoke('scrcpy:stopCamera', streamId),
+  scrcpyPairWireless: (address: string, pairingCode: string): Promise<ScrcpyWirelessResult> =>
+    ipcRenderer.invoke('scrcpy:pairWireless', { address, pairingCode }),
+  scrcpyConnectWireless: (address: string): Promise<ScrcpyWirelessResult> =>
+    ipcRenderer.invoke('scrcpy:connectWireless', address),
+  scrcpyStartQrPairing: (): Promise<ScrcpyQrPairSession> =>
+    ipcRenderer.invoke('scrcpy:startQrPairing'),
+  scrcpyGetQrPairingStatus: (sessionId: string): Promise<ScrcpyQrPairStatus> =>
+    ipcRenderer.invoke('scrcpy:getQrPairingStatus', sessionId),
+  scrcpyCancelQrPairing: (sessionId: string): Promise<void> =>
+    ipcRenderer.invoke('scrcpy:cancelQrPairing', sessionId)
 });

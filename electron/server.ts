@@ -176,6 +176,8 @@ export class LocalRemoteServer {
   private onWhitelistChange?: (devices: WhitelistedDevice[]) => void;
   private onParticipantSignal?: (msg: ParticipantSignalMessage) => void;
   private onChatMessage?: (msg: OperatorChatMessage) => void;
+  private onScrcpySocket?: (streamId: string, ws: WebSocket) => boolean;
+  private scrcpyClients = new WeakSet<WebSocket>();
   private chatHistory: OperatorChatMessage[] = [];
 
   constructor(options: {
@@ -189,6 +191,7 @@ export class LocalRemoteServer {
     onWhitelistChange?: (devices: WhitelistedDevice[]) => void;
     onParticipantSignal?: (msg: ParticipantSignalMessage) => void;
     onChatMessage?: (msg: OperatorChatMessage) => void;
+    onScrcpySocket?: (streamId: string, ws: WebSocket) => boolean;
   }) {
     this.port = options.port ?? 4850;
     this.distDir = options.distDir;
@@ -205,6 +208,7 @@ export class LocalRemoteServer {
     this.onWhitelistChange = options.onWhitelistChange;
     this.onParticipantSignal = options.onParticipantSignal;
     this.onChatMessage = options.onChatMessage;
+    this.onScrcpySocket = options.onScrcpySocket;
   }
 
   /**
@@ -491,7 +495,9 @@ export class LocalRemoteServer {
   }
 
   private getAllWsClients(): WebSocket[] {
-    return this.wss ? Array.from(this.wss.clients) : [];
+    return this.wss
+      ? Array.from(this.wss.clients).filter((c) => !this.scrcpyClients.has(c))
+      : [];
   }
 
   private safeWsSend(ws: WebSocket, raw: string, maxBufferedBytes = 2 * 1024 * 1024) {
@@ -551,6 +557,22 @@ export class LocalRemoteServer {
     }, 15000);
 
     wss.on('connection', (ws: WebSocket, req) => {
+      // Dedicated binary WebSocket path for local Scrcpy H.264 camera streams.
+      try {
+        const reqUrl = new URL(req.url ?? '/', `http://localhost:${this.port}`);
+        if (reqUrl.pathname === '/ws/scrcpy') {
+          this.scrcpyClients.add(ws);
+          const streamId = reqUrl.searchParams.get('streamId') || '';
+          const attached = streamId && this.onScrcpySocket ? this.onScrcpySocket(streamId, ws) : false;
+          if (!attached) {
+            ws.close(1008, 'Scrcpy stream not found');
+          }
+          return;
+        }
+      } catch {
+        // Ignore malformed request URL
+      }
+
       this.aliveClients.add(ws);
       ws.on('pong', () => {
         this.aliveClients.add(ws);
@@ -1428,7 +1450,7 @@ export class LocalRemoteServer {
   }
 
   public getClientCount(): number {
-    return this.wss ? this.wss.clients.size : 0;
+    return this.getAllWsClients().length;
   }
 
   private notifyClientCount() {

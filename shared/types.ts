@@ -629,3 +629,64 @@ export interface RemoteConnectionInfo {
   onlinePin: string | null;
   onlineConnected: boolean;
 }
+
+export interface ScrcpyDeviceInfo {
+  serial: string;
+  state: string;
+  model: string;
+  product?: string;
+}
+
+export interface ScrcpyCameraInfo {
+  id: string;
+  facing: 'front' | 'back' | 'external' | 'unknown';
+  resolution?: string;
+  fps?: number[];
+}
+
+export interface ScrcpyDeviceWithCameras extends ScrcpyDeviceInfo {
+  cameras: ScrcpyCameraInfo[];
+  error?: string;
+}
+
+export interface ScrcpyStatus {
+  adbAvailable: boolean;
+  adbPath: string | null;
+  serverAvailable: boolean;
+  serverPath: string | null;
+  serverVersion: string;
+}
+
+export interface ScrcpyStartCameraOptions {
+  serial: string;
+  cameraId: string;
+  width?: number;
+  height?: number;
+  fps?: number;
+  bitrate?: number;
+}
+
+export interface ScrcpyStartCameraResult {
+  streamId: string;
+  wsPath: string;
+  width: number;
+  height: number;
+  codec: string;
+}
+
+export interface ScrcpyWirelessResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface ScrcpyQrPairSession {
+  sessionId: string;
+  qrText: string;
+  serviceName: string;
+  password: string;
+}
+
+export interface ScrcpyQrPairStatus {
+  status: 'waiting' | 'paired' | 'connected' | 'error' | 'cancelled';
+  message: string;
+}

@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   Camera,
   Check,
@@ -10,10 +11,12 @@ import {
   Link,
   Monitor,
   Plus,
+  QrCode,
   Radio,
   RefreshCw,
   Settings,
   ShieldCheck,
+  Smartphone,
   Trash2,
   Video,
   X
@@ -25,6 +28,8 @@ import type {
   ParticipantNetworkSettings,
   RemoteConnectionInfo,
   RemoteReturnFeedConfig,
+  ScrcpyDeviceWithCameras,
+  ScrcpyStatus,
   WhitelistedDevice
 } from '../../shared/types';
 import { useTerminology } from '../hooks/useTerminology';
@@ -115,6 +120,151 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
     turnCredential: participantSettings?.turnCredential ?? ''
   }));
   const [settingsSaved, setSettingsSaved] = useState(false);
+  const [scrcpyStatus, setScrcpyStatus] = useState<ScrcpyStatus | null>(null);
+  const [scrcpyDevices, setScrcpyDevices] = useState<ScrcpyDeviceWithCameras[]>([]);
+  const [scrcpyScanning, setScrcpyScanning] = useState(false);
+  const [showWirelessAdb, setShowWirelessAdb] = useState(false);
+  const [showPairFields, setShowPairFields] = useState(false);
+  const [wirelessConnectAddr, setWirelessConnectAddr] = useState('');
+  const [wirelessPairAddr, setWirelessPairAddr] = useState('');
+  const [wirelessPairCode, setWirelessPairCode] = useState('');
+  const [wirelessBusy, setWirelessBusy] = useState(false);
+  const [wirelessFeedback, setWirelessFeedback] = useState<{ ok: boolean; message: string } | null>(
+    null
+  );
+  const [qrPairSession, setQrPairSession] = useState<{
+    sessionId: string;
+    dataUrl: string;
+    message: string;
+    status: 'waiting' | 'paired' | 'connected' | 'error' | 'cancelled';
+  } | null>(null);
+
+  const stopQrPairing = async () => {
+    if (qrPairSession) {
+      await window.presenterAPI?.scrcpyCancelQrPairing?.(qrPairSession.sessionId);
+      setQrPairSession(null);
+    }
+  };
+
+  const startQrPairing = async () => {
+    const api = window.presenterAPI;
+    if (!api?.scrcpyStartQrPairing) return;
+    await stopQrPairing();
+    setWirelessFeedback(null);
+    try {
+      const session = await api.scrcpyStartQrPairing();
+      const dataUrl = await QRCode.toDataURL(session.qrText, {
+        width: 180,
+        margin: 1,
+        color: { dark: '#0f172a', light: '#ffffff' }
+      });
+      setQrPairSession({
+        sessionId: session.sessionId,
+        dataUrl,
+        message: 'Waiting for phone to scan QR code…',
+        status: 'waiting'
+      });
+    } catch (err) {
+      setWirelessFeedback({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Failed to start QR pairing.'
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (!qrPairSession || (qrPairSession.status !== 'waiting' && qrPairSession.status !== 'paired')) {
+      return;
+    }
+    const api = window.presenterAPI;
+    if (!api?.scrcpyGetQrPairingStatus) return;
+
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await api.scrcpyGetQrPairingStatus(qrPairSession.sessionId);
+        setQrPairSession((prev) =>
+          prev && prev.sessionId === qrPairSession.sessionId
+            ? { ...prev, status: res.status, message: res.message }
+            : prev
+        );
+        if (res.status === 'connected') {
+          setWirelessFeedback({ ok: true, message: res.message });
+          setQrPairSession(null);
+          await scanAndroidCameras();
+        } else if (res.status === 'error') {
+          setWirelessFeedback({ ok: false, message: res.message });
+        }
+      } catch {
+        // Ignore transient poll errors
+      }
+    }, 800);
+
+    return () => window.clearInterval(timer);
+  }, [qrPairSession?.sessionId, qrPairSession?.status]);
+
+  useEffect(() => {
+    if (!open && qrPairSession) {
+      void stopQrPairing();
+    }
+  }, [open]);
+
+  const handleWirelessConnect = async () => {
+    const api = window.presenterAPI;
+    if (!api?.scrcpyConnectWireless) return;
+    setWirelessBusy(true);
+    setWirelessFeedback(null);
+    try {
+      const res = await api.scrcpyConnectWireless(wirelessConnectAddr);
+      setWirelessFeedback(res);
+      if (res.ok) {
+        await scanAndroidCameras();
+      }
+    } finally {
+      setWirelessBusy(false);
+    }
+  };
+
+  const handleWirelessPair = async () => {
+    const api = window.presenterAPI;
+    if (!api?.scrcpyPairWireless) return;
+    setWirelessBusy(true);
+    setWirelessFeedback(null);
+    try {
+      const res = await api.scrcpyPairWireless(wirelessPairAddr, wirelessPairCode);
+      setWirelessFeedback(res);
+      if (res.ok) {
+        setWirelessPairCode('');
+        setShowPairFields(false);
+      }
+    } finally {
+      setWirelessBusy(false);
+    }
+  };
+
+  const scanAndroidCameras = async () => {
+    const api = window.presenterAPI;
+    if (!api?.scrcpyGetStatus || !api?.scrcpyListDevicesWithCameras) return;
+    setScrcpyScanning(true);
+    try {
+      const [status, devices] = await Promise.all([
+        api.scrcpyGetStatus(),
+        api.scrcpyListDevicesWithCameras()
+      ]);
+      setScrcpyStatus(status);
+      setScrcpyDevices(devices);
+      onRefreshDisplays();
+    } catch {
+      // Ignore scan errors
+    } finally {
+      setScrcpyScanning(false);
+    }
+  };
+
+  useEffect(() => {
+    if (open && activeTab === 'videoFeeds') {
+      void scanAndroidCameras();
+    }
+  }, [open, activeTab]);
 
   useEffect(() => {
     if (participantSettings) {
@@ -1032,6 +1182,200 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                     );
                   })}
                 </div>
+
+                {/* Android Scrcpy / ADB Camera Discovery */}
+                {window.presenterAPI?.isElectron && (
+                  <div className="mt-1 flex flex-col gap-2 rounded-lg border border-subtle bg-app/45 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Smartphone size={14} className="text-sky-400" />
+                        <span className="text-[0.8rem] font-semibold text-text-primary">
+                          Android Phones via Scrcpy (USB / Wireless ADB)
+                        </span>
+                        {scrcpyStatus && !scrcpyStatus.adbAvailable && (
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[0.68rem] font-semibold text-amber-300">
+                            ADB not found
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {scrcpyStatus?.adbAvailable && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowWirelessAdb((v) => !v);
+                              setWirelessFeedback(null);
+                            }}
+                            className={cn(
+                              'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors',
+                              showWirelessAdb
+                                ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                                : 'border-subtle bg-app text-text-primary hover:bg-hover'
+                            )}
+                          >
+                            <Radio size={12} />
+                            Wireless ADB
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={scrcpyScanning}
+                          onClick={() => void scanAndroidCameras()}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-subtle bg-app px-2.5 py-1 text-[0.74rem] font-semibold text-text-primary transition-colors hover:bg-hover disabled:opacity-50"
+                        >
+                          <RefreshCw size={12} className={scrcpyScanning ? 'animate-spin' : ''} />
+                          {scrcpyScanning ? 'Scanning…' : 'Scan Android Phones'}
+                        </button>
+                      </div>
+                    </div>
+                    {showWirelessAdb && scrcpyStatus?.adbAvailable && (
+                      <div className="flex flex-col gap-2 rounded-lg border border-subtle/80 bg-panel/70 p-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[0.74rem] font-semibold text-text-primary">
+                            Connect via Wireless Debugging
+                          </span>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                qrPairSession ? void stopQrPairing() : void startQrPairing()
+                              }
+                              className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[0.72rem] font-semibold text-emerald-400 hover:underline"
+                            >
+                              <QrCode size={12} />
+                              {qrPairSession ? 'Cancel QR' : 'Pair via QR code'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowPairFields((v) => !v)}
+                              className="cursor-pointer border-0 bg-transparent p-0 text-[0.72rem] font-semibold text-sky-400 hover:underline"
+                            >
+                              {showPairFields ? 'Hide code' : 'Pair with code'}
+                            </button>
+                          </div>
+                        </div>
+                        {qrPairSession && (
+                          <div className="flex flex-col items-center gap-2 rounded-lg border border-emerald-500/30 bg-app/70 p-3 sm:flex-row sm:items-start">
+                            <img
+                              src={qrPairSession.dataUrl}
+                              alt="ADB Wireless Pairing QR Code"
+                              className="h-36 w-36 shrink-0 rounded-md bg-white p-1"
+                            />
+                            <div className="flex flex-col gap-1 text-[0.73rem] text-text-secondary">
+                              <span className="font-semibold text-text-primary">
+                                Scan on your Android phone
+                              </span>
+                              <span>
+                                Go to <strong>Developer options → Wireless debugging → Pair device with QR code</strong>.
+                              </span>
+                              <span
+                                className={cn(
+                                  'mt-1 font-medium',
+                                  qrPairSession.status === 'error'
+                                    ? 'text-amber-300'
+                                    : 'text-sky-300'
+                                )}
+                              >
+                                {qrPairSession.message}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        {showPairFields && (
+                          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[1fr_140px_auto]">
+                            <input
+                              type="text"
+                              placeholder="Pairing IP:Port (e.g. 192.168.1.45:39123)"
+                              value={wirelessPairAddr}
+                              onChange={(e) => setWirelessPairAddr(e.target.value)}
+                              className={inputCls}
+                            />
+                            <input
+                              type="text"
+                              placeholder="6-digit code"
+                              value={wirelessPairCode}
+                              onChange={(e) => setWirelessPairCode(e.target.value)}
+                              className={inputCls}
+                            />
+                            <button
+                              type="button"
+                              disabled={wirelessBusy}
+                              onClick={() => void handleWirelessPair()}
+                              className="inline-flex items-center justify-center rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[0.74rem] font-semibold text-sky-300 transition-colors hover:bg-sky-500/25 disabled:opacity-50"
+                            >
+                              Pair
+                            </button>
+                          </div>
+                        )}
+                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[1fr_auto]">
+                          <input
+                            type="text"
+                            placeholder="Connect IP:Port (e.g. 192.168.1.45:37421)"
+                            value={wirelessConnectAddr}
+                            onChange={(e) => setWirelessConnectAddr(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleWirelessConnect();
+                              }
+                            }}
+                            className={inputCls}
+                          />
+                          <button
+                            type="button"
+                            disabled={wirelessBusy}
+                            onClick={() => void handleWirelessConnect()}
+                            className="inline-flex items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[0.74rem] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:opacity-50"
+                          >
+                            {wirelessBusy ? 'Connecting…' : 'Connect'}
+                          </button>
+                        </div>
+                        {wirelessFeedback && (
+                          <p
+                            className={cn(
+                              'm-0 text-[0.72rem]',
+                              wirelessFeedback.ok ? 'text-emerald-400' : 'text-amber-300'
+                            )}
+                          >
+                            {wirelessFeedback.message}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    {scrcpyStatus && !scrcpyStatus.adbAvailable ? (
+                      <p className="m-0 text-[0.74rem] text-text-secondary">
+                        Install Android Platform Tools (<code>adb</code>) and enable USB Debugging on
+                        your phone to use any Android device as a wired Centro Cam.
+                      </p>
+                    ) : scrcpyDevices.length === 0 ? (
+                      <p className="m-0 text-[0.74rem] text-text-secondary">
+                        No Android phones detected over ADB. Connect via USB with USB Debugging
+                        enabled, then click Scan Android Phones.
+                      </p>
+                    ) : (
+                      <div className="flex flex-col gap-1">
+                        {scrcpyDevices.map((dev) => (
+                          <div
+                            key={dev.serial}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded border border-subtle/60 bg-panel/60 px-2.5 py-1.5 text-[0.74rem]"
+                          >
+                            <span className="font-semibold text-text-primary">
+                              {dev.model} <span className="text-text-muted">({dev.serial})</span>
+                            </span>
+                            {dev.error ? (
+                              <span className="text-amber-300">{dev.error}</span>
+                            ) : (
+                              <span className="text-emerald-400">
+                                {dev.cameras.length} camera{dev.cameras.length === 1 ? '' : 's'} ready
+                                in dropdown above
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </section>
             </div>
           )}

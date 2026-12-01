@@ -8,9 +8,11 @@ import type {
   LiveState,
   ParticipantSignalMessage,
   RemoteConnectionInfo,
+  ScrcpyStartCameraOptions,
   WhitelistedDevice
 } from '../shared/types';
 import { LocalRemoteServer, MIME_TYPES } from './server';
+import { ScrcpyManager } from './scrcpy';
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -34,6 +36,7 @@ let selectedOverflowDisplayId: number | null = null;
 let displaySleepBlockerId: number | null = null;
 let currentLiveState: LiveState | null = null;
 let remoteServer: LocalRemoteServer | null = null;
+let scrcpyManager: ScrcpyManager | null = null;
 let remoteInfo: RemoteConnectionInfo = {
   localUrl: 'http://127.0.0.1:4850/?view=remote',
   wsUrl: 'ws://127.0.0.1:4850',
@@ -630,6 +633,51 @@ function registerIpcHandlers() {
       }
     }
   );
+
+  // Scrcpy / ADB Android camera integration
+  ipcMain.handle('scrcpy:status', () => {
+    if (!scrcpyManager) scrcpyManager = new ScrcpyManager();
+    return scrcpyManager.getStatus();
+  });
+
+  ipcMain.handle('scrcpy:listDevicesWithCameras', () => {
+    if (!scrcpyManager) scrcpyManager = new ScrcpyManager();
+    return scrcpyManager.listDevicesWithCameras();
+  });
+
+  ipcMain.handle('scrcpy:startCamera', (_event, options: ScrcpyStartCameraOptions) => {
+    if (!scrcpyManager) scrcpyManager = new ScrcpyManager();
+    return scrcpyManager.startCamera(options);
+  });
+
+  ipcMain.handle('scrcpy:stopCamera', (_event, streamId: string) => {
+    return scrcpyManager?.stopCamera(streamId);
+  });
+
+  ipcMain.handle('scrcpy:pairWireless', (_event, payload: { address: string; pairingCode: string }) => {
+    if (!scrcpyManager) scrcpyManager = new ScrcpyManager();
+    return scrcpyManager.pairWireless(payload.address, payload.pairingCode);
+  });
+
+  ipcMain.handle('scrcpy:connectWireless', (_event, address: string) => {
+    if (!scrcpyManager) scrcpyManager = new ScrcpyManager();
+    return scrcpyManager.connectWireless(address);
+  });
+
+  ipcMain.handle('scrcpy:startQrPairing', () => {
+    if (!scrcpyManager) scrcpyManager = new ScrcpyManager();
+    return scrcpyManager.startQrPairing();
+  });
+
+  ipcMain.handle('scrcpy:getQrPairingStatus', (_event, sessionId: string) => {
+    return scrcpyManager
+      ? scrcpyManager.getQrPairingStatus(sessionId)
+      : { status: 'error', message: 'Scrcpy manager not initialized.' };
+  });
+
+  ipcMain.handle('scrcpy:cancelQrPairing', (_event, sessionId: string) => {
+    scrcpyManager?.cancelQrPairing(sessionId);
+  });
 }
 
 if (gotSingleInstanceLock) {
@@ -848,6 +896,9 @@ app.whenReady().then(async () => {
       if (operatorWindow && !operatorWindow.isDestroyed()) {
         operatorWindow.webContents.send('participants:signal', msg);
       }
+    },
+    onScrcpySocket: (streamId, ws) => {
+      return scrcpyManager ? scrcpyManager.attachWebSocketClient(streamId, ws) : false;
     }
   });
 
@@ -881,6 +932,7 @@ app.on('before-quit', () => {
     powerSaveBlocker.stop(displaySleepBlockerId);
     displaySleepBlockerId = null;
   }
+  void scrcpyManager?.stopAll();
   remoteServer?.stop();
 });
 
