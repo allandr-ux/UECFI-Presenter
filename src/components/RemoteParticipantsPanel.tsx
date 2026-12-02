@@ -191,9 +191,28 @@ export const RemoteParticipantsPanel: React.FC<RemoteParticipantsPanelProps> = (
         : centroCode
           ? `Join as a Remote Speaker:\nLink: ${inviteUrl}\nCentro Code: ${centroCode}\nAccess Code: ${accessCode}`
           : `Join as a Remote Speaker:\nLink: ${inviteUrl}\nAccess Code: ${accessCode}`;
-    navigator.clipboard?.writeText(text).catch(() => {});
-    setCopiedField(kind);
-    setTimeout(() => setCopiedField((prev) => (prev === kind ? null : prev)), 2000);
+    const doCopy = async () => {
+      if (window.presenterAPI?.copyText) {
+        await window.presenterAPI.copyText(text);
+        return;
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    };
+    void doCopy().then(() => {
+      setCopiedField(kind);
+      setTimeout(() => setCopiedField((prev) => (prev === kind ? null : prev)), 2000);
+    }).catch(() => {});
   };
 
   const liveParticipants = participants.filter((p) => p.status === 'live');

@@ -513,9 +513,28 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                       type="button"
                       onClick={() => {
                         const url = remoteInfo?.localUrl ?? 'http://localhost:4850/';
-                        navigator.clipboard?.writeText(url).catch(() => {});
-                        setObsUrlCopied(true);
-                        setTimeout(() => setObsUrlCopied(false), 2000);
+                        const doCopy = async () => {
+                          if (window.presenterAPI?.copyText) {
+                            await window.presenterAPI.copyText(url);
+                            return;
+                          }
+                          if (navigator.clipboard?.writeText) {
+                            await navigator.clipboard.writeText(url);
+                            return;
+                          }
+                          const ta = document.createElement('textarea');
+                          ta.value = url;
+                          ta.style.position = 'fixed';
+                          ta.style.opacity = '0';
+                          document.body.appendChild(ta);
+                          ta.select();
+                          document.execCommand('copy');
+                          document.body.removeChild(ta);
+                        };
+                        void doCopy().then(() => {
+                          setObsUrlCopied(true);
+                          setTimeout(() => setObsUrlCopied(false), 2000);
+                        }).catch(() => {});
                       }}
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-subtle bg-app px-3 py-2 text-[0.76rem] font-semibold text-text-primary transition-colors hover:bg-hover"
                     >

@@ -3845,37 +3845,18 @@ export const OperatorConsole: React.FC = () => {
               <Bell size={14} />
               Attention
             </button>
-            {override === 'showAttention' && effectiveAttentionSlide.blocks.length > 1 && (
+            {override === 'showAttention' && (
               <>
                 <div className="w-px bg-amber-500/45" />
-                <div className="inline-flex items-center gap-0.5 px-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const total = effectiveAttentionSlide.blocks.length;
-                      setAttentionBlockIndex((prev) => (prev > 0 ? prev - 1 : total - 1));
-                    }}
-                    title="Previous Attention Slide"
-                    className="inline-flex items-center justify-center border-0 bg-transparent p-1 text-amber-200 hover:text-white"
-                  >
-                    <ChevronLeft size={13} />
-                  </button>
-                  <span className="px-0.5 text-[0.72rem] font-bold tabular-nums text-amber-200">
-                    {Math.min(attentionBlockIndex + 1, effectiveAttentionSlide.blocks.length)}/
-                    {effectiveAttentionSlide.blocks.length}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const total = effectiveAttentionSlide.blocks.length;
-                      setAttentionBlockIndex((prev) => (prev + 1 < total ? prev + 1 : 0));
-                    }}
-                    title="Next Attention Slide"
-                    className="inline-flex items-center justify-center border-0 bg-transparent p-1 text-amber-200 hover:text-white"
-                  >
-                    <ChevronRight size={13} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setOverride('none')}
+                  title="Turn Off Attention"
+                  aria-label="Turn Off Attention"
+                  className="inline-flex items-center justify-center border-0 bg-transparent px-[9px] py-[7px] text-amber-200 transition-colors hover:bg-hover/60 hover:text-white"
+                >
+                  <X size={13} />
+                </button>
               </>
             )}
             <div

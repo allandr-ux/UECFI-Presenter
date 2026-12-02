@@ -60,6 +60,7 @@ export interface PresenterAPI {
     width: number;
     height: number;
   }) => Promise<string | null>;
+  copyText?: (text: string) => Promise<boolean>;
   onRemoteClientCount: (callback: (count: number) => void) => () => void;
   onRemoteCommand: (callback: (cmd: RemoteCommandMessage) => void) => () => void;
   sendParticipantSignal: (msg: ParticipantSignalMessage) => void;

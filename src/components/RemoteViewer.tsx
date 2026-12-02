@@ -411,7 +411,15 @@ export const RemoteViewer: React.FC = () => {
 
   const renderedLiveState: LiveState | null = isAndroidApp
     ? liveState
-      ? { ...liveState, participants: undefined, participantList: undefined, overflow: undefined }
+      ? {
+          ...liveState,
+          override: liveState.override === 'showAttention' ? 'none' : liveState.override,
+          attentionSlide: undefined,
+          attentionBlockIndex: undefined,
+          participants: undefined,
+          participantList: undefined,
+          overflow: undefined
+        }
       : null
     : viewMode === 'overflow'
       ? buildOverflowLiveState(liveState)

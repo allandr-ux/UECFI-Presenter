@@ -1088,8 +1088,11 @@ export class LocalRemoteServer {
     const resolvedDistDir = path.resolve(this.distDir);
     const requestedRelPath = reqUrl.pathname === '/' ? 'index.html' : reqUrl.pathname.replace(/^\/+/, '');
     let filePath = path.resolve(resolvedDistDir, requestedRelPath);
+    const isWin32 = process.platform === 'win32';
+    const normDistDir = isWin32 ? resolvedDistDir.toLowerCase() : resolvedDistDir;
+    const normFilePath = isWin32 ? filePath.toLowerCase() : filePath;
     const isInsideDist =
-      filePath === resolvedDistDir || filePath.startsWith(resolvedDistDir + path.sep);
+      normFilePath === normDistDir || normFilePath.startsWith(normDistDir + path.sep);
     if (!isInsideDist || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
       filePath = path.join(resolvedDistDir, 'index.html');
     }

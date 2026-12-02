@@ -1691,8 +1691,10 @@ private fun MainScreenMirrorContent(
   openCachedMedia: (String) -> WebResourceResponse?,
   onOpenSettings: () -> Unit,
 ) {
+  // Attention screens are congregation-only and should not appear on the Android app
+  val effectiveOverride = if (liveState?.override == "showAttention") "none" else liveState?.override
   val isWaitingForPresentation =
-    liveState == null || (liveState.activeItem == null && liveState.override == "none")
+    liveState == null || (liveState.activeItem == null && effectiveOverride == "none")
 
   if (connectionStatus == ConnectionStatus.Connected && !mirrorHttpUrl.isNullOrBlank() && !isWaitingForPresentation) {
     ExactMainScreenWebView(

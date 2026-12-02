@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -634,6 +634,11 @@ function registerIpcHandlers() {
     }
   );
 
+  ipcMain.handle('clipboard:writeText', (_event, text: string): boolean => {
+    clipboard.writeText(String(text ?? ''));
+    return true;
+  });
+
   // Scrcpy / ADB Android camera integration
   ipcMain.handle('scrcpy:status', () => {
     if (!scrcpyManager) scrcpyManager = new ScrcpyManager();
@@ -726,12 +731,17 @@ app.whenReady().then(async () => {
           { role: 'togglefullscreen' }
         ]
       };
+  const winHelpMenuTemplate: Electron.MenuItemConstructorOptions = {
+    label: 'Help',
+    submenu: [{ label: 'About UECFI Presenter', click: () => openAboutWindow() }]
+  };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [macAppMenuTemplate] : []),
       { role: 'editMenu' as const },
       viewMenuTemplate,
-      { role: 'windowMenu' as const }
+      { role: 'windowMenu' as const },
+      ...(process.platform !== 'darwin' ? [winHelpMenuTemplate] : [])
     ])
   );
 
@@ -835,7 +845,11 @@ app.whenReady().then(async () => {
   ].join('; ');
 
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    if (permission === 'media' || permission === 'mediaKeySystem') {
+    if (
+      permission === 'media' ||
+      permission === 'mediaKeySystem' ||
+      permission === 'clipboard-sanitized-write'
+    ) {
       callback(true);
       return;
     }
