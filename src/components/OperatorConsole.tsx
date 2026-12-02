@@ -4677,7 +4677,8 @@ export const OperatorConsole: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleSelectLibraryItem(item)}
-                            title={`Open in ${t.workspace.contentGrid}`}
+                            onDoubleClick={() => handlePresentProgramItem(item)}
+                            title={`Click to open in ${t.workspace.contentGrid}, double-click to present`}
                             className="flex min-w-0 flex-1 items-center gap-2 border-0 bg-transparent px-1 py-[3px] text-left"
                           >
                             <span

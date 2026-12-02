@@ -503,24 +503,33 @@ fun MainScreen(
             }
           }
 
-          // Bottom-Left Corner Overlay: PREV
-          CornerNavButton(
-            label = "PREV",
-            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-            iconFirst = true,
-            enabled = isConnected,
-            accent = false,
-            onClick = viewModel::sendPrev,
-            modifier = Modifier
-              .align(Alignment.BottomStart)
-              .windowInsetsPadding(WindowInsets.safeDrawing)
-              .padding(start = 16.dp, bottom = 16.dp),
-          )
-
-          // Bottom-Center Overlay: Audio Controls (only for audio-synced songs)
+          val activeBlocksCount = liveState?.activeItem?.blocks?.size ?: 0
+          val activeBlockIdx = liveState?.activeBlockIndex ?: 0
+          val rawOverride = liveState?.override ?: "none"
+          val navAllowedByOverride = rawOverride == "none" || rawOverride == "clearText"
           val isTimedSong = isConnected &&
             liveState?.activeItem?.type == "song" &&
             (liveState?.lyricsMode == "timed" || liveState?.activeItem?.lyricsMode == "timed")
+          val canPrev = isConnected && !isTimedSong && navAllowedByOverride && activeBlocksCount > 1 && activeBlockIdx > 0
+          val canNext = isConnected && !isTimedSong && navAllowedByOverride && activeBlocksCount > 1 && (activeBlockIdx + 1) < activeBlocksCount
+
+          // Bottom-Left Corner Overlay: PREV (shown & active only when a previous block exists)
+          if (canPrev) {
+            CornerNavButton(
+              label = "PREV",
+              icon = Icons.AutoMirrored.Rounded.ArrowBack,
+              iconFirst = true,
+              enabled = true,
+              accent = false,
+              onClick = viewModel::sendPrev,
+              modifier = Modifier
+                .align(Alignment.BottomStart)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(start = 16.dp, bottom = 16.dp),
+            )
+          }
+
+          // Bottom-Center Overlay: Audio Controls (only for audio-synced songs)
           if (isTimedSong) {
             AudioControlBar(
               isPlaying = liveState?.audioPlaying == true,
@@ -536,19 +545,21 @@ fun MainScreen(
             )
           }
 
-          // Bottom-Right Corner Overlay: NEXT
-          CornerNavButton(
-            label = "NEXT",
-            icon = Icons.AutoMirrored.Rounded.ArrowForward,
-            iconFirst = false,
-            enabled = isConnected,
-            accent = true,
-            onClick = viewModel::sendNext,
-            modifier = Modifier
-              .align(Alignment.BottomEnd)
-              .windowInsetsPadding(WindowInsets.safeDrawing)
-              .padding(end = 16.dp, bottom = 16.dp),
-          )
+          // Bottom-Right Corner Overlay: NEXT (shown & active only when a next block exists)
+          if (canNext) {
+            CornerNavButton(
+              label = "NEXT",
+              icon = Icons.AutoMirrored.Rounded.ArrowForward,
+              iconFirst = false,
+              enabled = true,
+              accent = true,
+              onClick = viewModel::sendNext,
+              modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(end = 16.dp, bottom = 16.dp),
+            )
+          }
         }
       }
     }
