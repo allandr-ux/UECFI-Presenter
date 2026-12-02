@@ -91,7 +91,8 @@ export function resolveVerseItemWithActiveBibles(
   const nextSubtitle = secondaryBible
     ? `${primaryBible.title} + ${secondaryBible.title}`
     : primaryBible.title;
-  const nextLayout: BibleLayoutMode = secondaryBible ? layout : 'primary';
+  // Preserve the item's own saved bibleLayout when a secondary Bible is active.
+  const nextLayout: BibleLayoutMode = secondaryBible ? (item.bibleLayout ?? layout) : 'primary';
 
   if (
     !changed &&

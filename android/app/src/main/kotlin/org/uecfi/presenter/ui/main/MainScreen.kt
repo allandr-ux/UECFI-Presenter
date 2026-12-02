@@ -1264,7 +1264,7 @@ private fun CornerNavButton(
 ) {
   val containerColor = when {
     !enabled -> Color.Black.copy(alpha = 0.25f)
-    accent -> AccentSky.copy(alpha = 0.88f)
+    accent -> AccentSky.copy(alpha = 0.62f)
     else -> Color.Black.copy(alpha = 0.56f)
   }
   val contentColor = when {
@@ -1274,7 +1274,7 @@ private fun CornerNavButton(
   }
   val borderColor = when {
     !enabled -> Color.White.copy(alpha = 0.08f)
-    accent -> AccentSky
+    accent -> AccentSky.copy(alpha = 0.72f)
     else -> Color.White.copy(alpha = 0.2f)
   }
 
@@ -1702,10 +1702,9 @@ private fun MainScreenMirrorContent(
   openCachedMedia: (String) -> WebResourceResponse?,
   onOpenSettings: () -> Unit,
 ) {
-  // Attention screens are congregation-only and should not appear on the Android app
-  val effectiveOverride = if (liveState?.override == "showAttention") "none" else liveState?.override
-  val isWaitingForPresentation =
-    liveState == null || (liveState.activeItem == null && effectiveOverride == "none")
+  // Once connected with liveState, let ExactMainScreenWebView render the Logo Slide
+  // (or active presentation / blackout) just like the Main and Overflow screens.
+  val isWaitingForPresentation = liveState == null
 
   if (connectionStatus == ConnectionStatus.Connected && !mirrorHttpUrl.isNullOrBlank() && !isWaitingForPresentation) {
     ExactMainScreenWebView(

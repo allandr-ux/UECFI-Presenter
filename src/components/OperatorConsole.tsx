@@ -3067,12 +3067,24 @@ export const OperatorConsole: React.FC = () => {
 
   const applySavedVerseStyle = useCallback((item: ProgramItem): ProgramItem => {
     if (item.type !== 'verse') return item;
-    return { ...item, ...defaultVerseStyleRef.current };
+    return {
+      ...item,
+      ...defaultVerseStyleRef.current,
+      bibleLayout: item.bibleLayout ?? defaultVerseStyleRef.current.bibleLayout
+    };
   }, []);
 
   const handleSetBibleLayout = (layout: BibleLayoutMode) => {
     if (!selectedItem) return;
-    persistVerseStylePatch({ bibleLayout: layout });
+    const isAdHoc = Boolean(browsingAdHocItem && browsingAdHocItem.id === selectedItem.id);
+    if (isAdHoc) {
+      persistVerseStylePatch({ bibleLayout: layout });
+      try {
+        localStorage.setItem('uecfi_bible_layout', layout);
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
     const updated = { ...selectedItem, bibleLayout: layout };
     if (browsingAdHocItem && browsingAdHocItem.id === selectedItem.id) {
       setBrowsingAdHocItem(updated);
@@ -3085,7 +3097,10 @@ export const OperatorConsole: React.FC = () => {
 
   const handleSetVerseMaxFontSize = (size: number) => {
     if (!selectedItem) return;
-    persistVerseStylePatch({ verseMaxFontSize: size });
+    const isAdHoc = Boolean(browsingAdHocItem && browsingAdHocItem.id === selectedItem.id);
+    if (isAdHoc) {
+      persistVerseStylePatch({ verseMaxFontSize: size });
+    }
     const updated = { ...selectedItem, verseMaxFontSize: size };
     if (browsingAdHocItem && browsingAdHocItem.id === selectedItem.id) {
       setBrowsingAdHocItem(updated);
@@ -3114,7 +3129,10 @@ export const OperatorConsole: React.FC = () => {
     >
   ) => {
     if (!selectedItem || selectedItem.type !== 'verse') return;
-    persistVerseStylePatch(patch);
+    const isAdHoc = Boolean(browsingAdHocItem && browsingAdHocItem.id === selectedItem.id);
+    if (isAdHoc) {
+      persistVerseStylePatch(patch);
+    }
     const updated: ProgramItem = { ...selectedItem, ...patch };
     if (browsingAdHocItem && browsingAdHocItem.id === selectedItem.id) {
       setBrowsingAdHocItem(updated);
@@ -3600,10 +3618,9 @@ export const OperatorConsole: React.FC = () => {
   };
 
   const handleAddVerseToProgram = (item: ProgramItem) => {
-    const styledItem = applySavedVerseStyle(item);
     setProgramRef((prev) => ({
       ...prev,
-      entries: [...prev.entries, { kind: 'verse', item: styledItem }]
+      entries: [...prev.entries, { kind: 'verse', item }]
     }));
   };
 
