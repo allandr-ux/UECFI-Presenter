@@ -98,6 +98,9 @@ contextBridge.exposeInMainWorld('presenterAPI', {
   }): Promise<string | null> => ipcRenderer.invoke('stage:captureThumbnail', rect),
   copyText: (text: string): Promise<boolean> =>
     ipcRenderer.invoke('clipboard:writeText', text),
+  setSignalingRelayUrl: (url: string): void => {
+    ipcRenderer.send('signaling:setRelayUrl', url);
+  },
   onRemoteClientCount: (callback: (count: number) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, count: number) => callback(count);
     ipcRenderer.on('remote:clientCount', handler);

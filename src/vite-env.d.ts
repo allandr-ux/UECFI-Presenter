@@ -61,6 +61,7 @@ export interface PresenterAPI {
     height: number;
   }) => Promise<string | null>;
   copyText?: (text: string) => Promise<boolean>;
+  setSignalingRelayUrl?: (url: string) => void;
   onRemoteClientCount: (callback: (count: number) => void) => () => void;
   onRemoteCommand: (callback: (cmd: RemoteCommandMessage) => void) => () => void;
   sendParticipantSignal: (msg: ParticipantSignalMessage) => void;

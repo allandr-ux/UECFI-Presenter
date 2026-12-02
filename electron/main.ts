@@ -37,6 +37,8 @@ let displaySleepBlockerId: number | null = null;
 let currentLiveState: LiveState | null = null;
 let remoteServer: LocalRemoteServer | null = null;
 let scrcpyManager: ScrcpyManager | null = null;
+let signalingRelayUrl = 'wss://remote.uecfi.net/ws';
+let signalingPingTimer: NodeJS.Timeout | null = null;
 let remoteInfo: RemoteConnectionInfo = {
   localUrl: 'http://127.0.0.1:4850/?view=remote',
   wsUrl: 'ws://127.0.0.1:4850',
@@ -83,6 +85,44 @@ if (!gotSingleInstanceLock) {
 // Allow programmatic audio playback when an audio-synced song is triggered remotely
 // from the Android app over WebSocket without requiring a local click inside the Electron window.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+function relayUrlToHttpBase(rawUrl: string): string {
+  const raw = rawUrl.trim() || 'wss://remote.uecfi.net/ws';
+  try {
+    const normalized = raw.replace(/^wss:\/\//i, 'https://').replace(/^ws:\/\//i, 'http://');
+    const parsed = new URL(/^https?:\/\//i.test(normalized) ? normalized : `https://${normalized}`);
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return 'https://remote.uecfi.net';
+  }
+}
+
+/**
+ * Pings the signaling server /health endpoint from the Electron main process every 5 minutes
+ * so background throttling or minimized windows cannot suspend keep-alive pings.
+ */
+async function pingSignalingHealthFromMain() {
+  const base = relayUrlToHttpBase(signalingRelayUrl);
+  try {
+    await fetch(`${base}/health`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000)
+    });
+  } catch {
+    // Ignore transient offline/timeout errors
+  }
+}
+
+function startSignalingHealthPing() {
+  if (signalingPingTimer) {
+    clearInterval(signalingPingTimer);
+  }
+  void pingSignalingHealthFromMain();
+  signalingPingTimer = setInterval(() => {
+    void pingSignalingHealthFromMain();
+  }, 5 * 60 * 1000);
+}
 
 /**
  * Prevents the OS from blanking/sleeping the projector display while either
@@ -639,6 +679,14 @@ function registerIpcHandlers() {
     return true;
   });
 
+  ipcMain.on('signaling:setRelayUrl', (_event, url: string) => {
+    const next = typeof url === 'string' ? url.trim() : '';
+    if (next && next !== signalingRelayUrl) {
+      signalingRelayUrl = next;
+      void pingSignalingHealthFromMain();
+    }
+  });
+
   // Scrcpy / ADB Android camera integration
   ipcMain.handle('scrcpy:status', () => {
     if (!scrcpyManager) scrcpyManager = new ScrcpyManager();
@@ -946,17 +994,63 @@ app.whenReady().then(async () => {
     };
   }
 
+  // Load persisted signalingRelayUrl if available, then start main-process keep-alive ping
+  try {
+    const secretsFile = path.join(app.getPath('userData'), 'secrets.json');
+    if (fs.existsSync(secretsFile)) {
+      const store = JSON.parse(fs.readFileSync(secretsFile, 'utf8')) as Record<string, string>;
+      const encoded = store['participant_network_settings'];
+      if (encoded) {
+        const raw = safeStorage.isEncryptionAvailable()
+          ? safeStorage.decryptString(Buffer.from(encoded, 'base64'))
+          : encoded;
+        const parsed = JSON.parse(raw) as { signalingRelayUrl?: unknown };
+        if (typeof parsed?.signalingRelayUrl === 'string' && parsed.signalingRelayUrl.trim()) {
+          signalingRelayUrl = parsed.signalingRelayUrl.trim();
+        }
+      }
+    }
+  } catch {
+    // Fall back to default signalingRelayUrl
+  }
+  startSignalingHealthPing();
+
   createOperatorWindow();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createOperatorWindow();
+      // Load persisted signalingRelayUrl if available, then start main-process keep-alive ping
+  try {
+    const secretsFile = path.join(app.getPath('userData'), 'secrets.json');
+    if (fs.existsSync(secretsFile)) {
+      const store = JSON.parse(fs.readFileSync(secretsFile, 'utf8')) as Record<string, string>;
+      const encoded = store['participant_network_settings'];
+      if (encoded) {
+        const raw = safeStorage.isEncryptionAvailable()
+          ? safeStorage.decryptString(Buffer.from(encoded, 'base64'))
+          : encoded;
+        const parsed = JSON.parse(raw) as { signalingRelayUrl?: unknown };
+        if (typeof parsed?.signalingRelayUrl === 'string' && parsed.signalingRelayUrl.trim()) {
+          signalingRelayUrl = parsed.signalingRelayUrl.trim();
+        }
+      }
+    }
+  } catch {
+    // Fall back to default signalingRelayUrl
+  }
+  startSignalingHealthPing();
+
+  createOperatorWindow();
     }
   });
 });
 }
 
 app.on('before-quit', () => {
+  if (signalingPingTimer) {
+    clearInterval(signalingPingTimer);
+    signalingPingTimer = null;
+  }
   if (displaySleepBlockerId !== null && powerSaveBlocker.isStarted(displaySleepBlockerId)) {
     powerSaveBlocker.stop(displaySleepBlockerId);
     displaySleepBlockerId = null;

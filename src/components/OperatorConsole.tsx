@@ -1630,9 +1630,14 @@ export const OperatorConsole: React.FC = () => {
     });
   }, [participants, participantStageConfig, dispatchSignalToRelayOrLan]);
 
-  // Keep Render signaling server awake with a lightweight 5-minute health ping while online
+  // Keep Render signaling server awake via the Electron main process (unthrottled in background),
+  // falling back to a renderer interval only when running outside Electron.
   useEffect(() => {
     const relayUrl = participantSettings.signalingRelayUrl.trim();
+    if (window.presenterAPI?.setSignalingRelayUrl) {
+      window.presenterAPI.setSignalingRelayUrl(relayUrl);
+      return;
+    }
     const runPing = () => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       void pingSignalingHealth(relayUrl);
