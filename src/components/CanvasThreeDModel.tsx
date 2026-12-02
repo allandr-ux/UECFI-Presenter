@@ -217,6 +217,8 @@ export const CanvasThreeDModel: React.FC<CanvasThreeDModelProps> = ({
         });
       }
       renderer.dispose();
+      renderer.forceContextLoss();
+      host.innerHTML = '';
     };
   }, [modelSrc, flipX, flipY]);
 

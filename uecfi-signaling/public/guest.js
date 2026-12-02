@@ -598,6 +598,14 @@ if (el.btnRequestPermission) {
  */
 function setupMicMeter(stream) {
   try {
+    if (state.micMeterRafId) {
+      cancelAnimationFrame(state.micMeterRafId);
+      state.micMeterRafId = null;
+    }
+    if (state.microphone) {
+      try { state.microphone.disconnect(); } catch (e) {}
+      state.microphone = null;
+    }
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!state.audioContext) state.audioContext = new AudioContext();
     if (state.audioContext.state === 'suspended') state.audioContext.resume();
@@ -614,7 +622,10 @@ function setupMicMeter(stream) {
     const dataArray = new Uint8Array(bufferLength);
 
     function updateMeter() {
-      if (!state.localStream) return;
+      if (!state.localStream) {
+        state.micMeterRafId = null;
+        return;
+      }
       state.analyser.getByteFrequencyData(dataArray);
 
       let sum = 0;
@@ -632,7 +643,7 @@ function setupMicMeter(stream) {
           el.micMeter.className = 'h-full bg-emerald-500 transition-all duration-75';
         }
       }
-      requestAnimationFrame(updateMeter);
+      state.micMeterRafId = requestAnimationFrame(updateMeter);
     }
     updateMeter();
   } catch (e) {
@@ -702,6 +713,7 @@ function connectToSignalingServer() {
     state.socket = null;
   }
 
+  state.fatalJoinError = false;
   state.socket = new WebSocket(wsUrl);
 
   state.socket.onopen = () => {
@@ -713,6 +725,7 @@ function connectToSignalingServer() {
       roomId: state.roomId,
       secretKey: state.secretKey,
       guestId: state.guestId,
+      ...(state.guestToken ? { guestToken: state.guestToken } : {}),
       guestName: state.guestName,
       centroOrPosition: state.centroOrPosition
     }));
@@ -735,14 +748,14 @@ function connectToSignalingServer() {
 
   state.socket.onclose = () => {
     console.warn('[WS] Socket closed.');
-    if (state.hasLeft) return;
+    if (state.hasLeft || state.fatalJoinError) return;
 
     updateConnectionStatus('error', 'Reconnecting...');
     
     // Auto-reconnect with backoff to recover from mobile sleep or network switches
     clearTimeout(state.reconnectTimer);
     state.reconnectTimer = setTimeout(() => {
-      if (!state.hasLeft && state.roomId && state.secretKey) {
+      if (!state.hasLeft && !state.fatalJoinError && state.roomId && state.secretKey) {
         console.log('[WS] Reconnecting to signaling server...');
         connectToSignalingServer();
       }
@@ -762,6 +775,7 @@ setInterval(() => {
 async function handleSignalingMessage(msg) {
   switch (msg.type) {
     case 'error':
+      state.fatalJoinError = true;
       showError(msg.message);
       if (state.socket) state.socket.close();
       break;
@@ -769,6 +783,8 @@ async function handleSignalingMessage(msg) {
     case 'guest-joined':
       // Successfully joined the Green Room!
       console.log('[ROOM] Joined Green Room successfully:', msg);
+      if (msg.guestId) state.guestId = msg.guestId;
+      if (msg.guestToken) state.guestToken = msg.guestToken;
       el.joinCard.classList.add('hidden');
       el.roomView.classList.remove('hidden');
       el.roomView.classList.add('flex');
@@ -1304,14 +1320,21 @@ function leaveSession() {
   releaseWakeLock();
   stopSignalMonitor();
   stopLiveTimer();
+  clearTimeout(state.reconnectTimer);
   clearTimeout(state.iceRecoveryTimer);
-  if (state.socket && state.socket.readyState === WebSocket.OPEN) {
+  if (state.micMeterRafId) {
+    cancelAnimationFrame(state.micMeterRafId);
+    state.micMeterRafId = null;
+  }
+  if (state.socket) {
     try {
-      state.socket.send(JSON.stringify({
-        type: 'leave-guest',
-        roomId: state.roomId,
-        guestId: state.guestId
-      }));
+      if (state.socket.readyState === WebSocket.OPEN) {
+        state.socket.send(JSON.stringify({
+          type: 'leave-guest',
+          roomId: state.roomId,
+          guestId: state.guestId
+        }));
+      }
       state.socket.close();
     } catch (e) {}
   }

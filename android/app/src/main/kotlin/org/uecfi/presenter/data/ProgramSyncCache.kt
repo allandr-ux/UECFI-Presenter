@@ -237,16 +237,23 @@ class ProgramSyncCache(
     }
   }
 
-  private fun downloadMediaFiles(mediaArray: JsonArray, client: OkHttpClient) {
+  private val mediaMutex = Mutex()
+
+  private suspend fun downloadMediaFiles(mediaArray: JsonArray, client: OkHttpClient) = mediaMutex.withLock {
+    val canonicalMediaDir = mediaDir.canonicalPath + File.separator
     for (el in mediaArray) {
       val mObj = el as? JsonObject ?: continue
-      val fileName = mObj["fileName"]?.jsonPrimitive?.content ?: continue
+      val rawFileName = mObj["fileName"]?.jsonPrimitive?.content ?: continue
+      val fileName = File(rawFileName).name
+      if (fileName.isBlank() || fileName == "." || fileName == "..") continue
       val url = mObj["url"]?.jsonPrimitive?.content ?: continue
+      if (!url.startsWith("http://") && !url.startsWith("https://")) continue
       val size = mObj["size"]?.jsonPrimitive?.longOrNull ?: -1L
       val mtimeMs = mObj["mtimeMs"]?.jsonPrimitive?.longOrNull ?: -1L
       val stamp = "$size:$mtimeMs"
 
       val destFile = File(mediaDir, fileName)
+      if (!destFile.canonicalPath.startsWith(canonicalMediaDir)) continue
       if (destFile.exists() && destFile.length() == size && mediaMetaByName[fileName] == stamp) {
         continue
       }
@@ -257,6 +264,7 @@ class ProgramSyncCache(
           if (!resp.isSuccessful) return@use
           val bytes = resp.body?.bytes() ?: return@use
           val tmpFile = File(mediaDir, "$fileName.tmp")
+          if (!tmpFile.canonicalPath.startsWith(canonicalMediaDir)) return@use
           tmpFile.writeBytes(bytes)
           if (!tmpFile.renameTo(destFile)) {
             destFile.writeBytes(bytes)

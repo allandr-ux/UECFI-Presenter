@@ -151,6 +151,7 @@ export class LocalRemoteServer {
   private lastAudioTimeSec: number | undefined = undefined;
   private lastActiveBlockIndex = -1;
   private authenticatedClients = new WeakSet<WebSocket>();
+  private failedPinAttempts = new WeakMap<WebSocket, { count: number; lockedUntil: number }>();
   private clientDeviceIds = new WeakMap<WebSocket, string>();
   private viewerSockets = new Map<string, WebSocket>();
   private socketViewerIds = new WeakMap<WebSocket, string>();
@@ -472,6 +473,24 @@ export class LocalRemoteServer {
     return true;
   }
 
+  private verifyPinWithRateLimit(ws: WebSocket, candidate: unknown): { ok: boolean; locked: boolean } {
+    const now = Date.now();
+    const record = this.failedPinAttempts.get(ws);
+    if (record && now < record.lockedUntil) {
+      return { ok: false, locked: true };
+    }
+    if (this.verifyPin(candidate)) {
+      this.failedPinAttempts.delete(ws);
+      return { ok: true, locked: false };
+    }
+    const nextCount = (record && now >= record.lockedUntil ? 0 : record?.count ?? 0) + 1;
+    this.failedPinAttempts.set(ws, {
+      count: nextCount,
+      lockedUntil: nextCount >= 5 ? now + 60_000 : 0
+    });
+    return { ok: false, locked: nextCount >= 5 };
+  }
+
   private verifyPin(candidate: unknown): boolean {
     if (typeof candidate !== 'string') return false;
     const trimmed = candidate.trim();
@@ -656,6 +675,11 @@ export class LocalRemoteServer {
           }
 
           if (parsed.type === 'RTC_SUBSCRIBE' && typeof parsed.viewerId === 'string' && typeof parsed.participantId === 'string') {
+            const existingViewerWs = this.viewerSockets.get(parsed.viewerId);
+            // Prevent one socket from hijacking another active viewer's ID
+            if (existingViewerWs && existingViewerWs !== ws && existingViewerWs.readyState === WebSocket.OPEN) {
+              return;
+            }
             this.viewerSockets.set(parsed.viewerId, ws);
             this.socketViewerIds.set(ws, parsed.viewerId);
             this.onParticipantSignal?.({
@@ -671,10 +695,15 @@ export class LocalRemoteServer {
             typeof parsed.fromId === 'string' &&
             typeof parsed.toId === 'string'
           ) {
+            const boundViewerId = this.socketViewerIds.get(ws);
+            // Require either an authenticated socket or matching bound viewerId
+            if (!this.authenticatedClients.has(ws) && boundViewerId && parsed.fromId !== boundViewerId) {
+              return;
+            }
             const signalMsg = parsed as unknown as ParticipantSignalMessage;
             const viewerWs = this.viewerSockets.get(parsed.toId);
             if (viewerWs && viewerWs.readyState === WebSocket.OPEN) {
-              viewerWs.send(raw.toString());
+              this.safeWsSend(viewerWs, raw.toString());
             } else {
               this.onParticipantSignal?.(signalMsg);
             }
@@ -707,8 +736,8 @@ export class LocalRemoteServer {
               return;
             }
 
-            const ok = this.verifyPin(parsed.pin);
-            if (ok) {
+            const pinCheck = this.verifyPinWithRateLimit(ws, parsed.pin);
+            if (pinCheck.ok) {
               this.authenticatedClients.add(ws);
               const issued = parsed.rememberDevice
                 ? this.issueDeviceToken(parsed.deviceName)
@@ -728,7 +757,7 @@ export class LocalRemoteServer {
                 JSON.stringify({
                   type: 'AUTH_RESULT',
                   ok: false,
-                  error: 'Invalid PIN'
+                  error: pinCheck.locked ? 'Too many failed PIN attempts. Wait 60 seconds.' : 'Invalid PIN'
                 })
               );
             }
@@ -750,7 +779,7 @@ export class LocalRemoteServer {
                 ws.send(
                   JSON.stringify({ type: 'AUTH_RESULT', ok: true, deviceId: matched.id })
                 );
-              } else if (this.verifyPin(parsed.pin)) {
+              } else if (this.verifyPinWithRateLimit(ws, parsed.pin).ok) {
                 this.authenticatedClients.add(ws);
                 ws.send(JSON.stringify({ type: 'AUTH_RESULT', ok: true }));
               } else {
@@ -782,7 +811,7 @@ export class LocalRemoteServer {
               if (matched) {
                 this.authenticatedClients.add(ws);
                 this.clientDeviceIds.set(ws, matched.id);
-              } else if (this.verifyPin(parsed.pin)) {
+              } else if (this.verifyPinWithRateLimit(ws, parsed.pin).ok) {
                 this.authenticatedClients.add(ws);
               } else {
                 ws.send(
@@ -865,6 +894,7 @@ export class LocalRemoteServer {
 
       this.wss = new WebSocketServer({
         server: this.server,
+        maxPayload: 1024 * 1024,
         verifyClient: (info, done) => {
           if (!this.isAllowedWsOrigin(info.origin)) {
             done(false, 403, 'Forbidden origin');

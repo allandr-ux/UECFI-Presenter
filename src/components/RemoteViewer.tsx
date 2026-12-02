@@ -89,7 +89,12 @@ export const RemoteViewer: React.FC = () => {
     const acquire = async () => {
       if (disposed || document.visibilityState !== 'visible' || !nav.wakeLock) return;
       try {
-        wakeLock = await nav.wakeLock.request('screen');
+        const sentinel = await nav.wakeLock.request('screen');
+        if (disposed) {
+          sentinel.release().catch(() => {});
+          return;
+        }
+        wakeLock = sentinel;
       } catch {
         // Ignore if blocked by battery saver or browser policy
       }
@@ -243,10 +248,29 @@ export const RemoteViewer: React.FC = () => {
       };
     }
 
-    const customWs = params.get('ws');
+    const customWsParam = params.get('ws');
+    let validatedCustomWs: string | null = null;
+    if (customWsParam) {
+      try {
+        const parsedWs = new URL(customWsParam);
+        const h = parsedWs.hostname;
+        const isSameHost = h === window.location.hostname;
+        const isLocalOrLan =
+          h === 'localhost' ||
+          h === '127.0.0.1' ||
+          h.startsWith('192.168.') ||
+          h.startsWith('10.') ||
+          /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+        if ((parsedWs.protocol === 'ws:' || parsedWs.protocol === 'wss:') && (isSameHost || isLocalOrLan)) {
+          validatedCustomWs = parsedWs.toString();
+        }
+      } catch {
+        // Ignore invalid ?ws= parameter
+      }
+    }
     const wsPort = params.get('wsPort') || window.location.port || '4850';
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = customWs || `${protocol}//${window.location.hostname}:${wsPort}`;
+    const wsUrl = validatedCustomWs || `${protocol}//${window.location.hostname}:${wsPort}`;
 
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -303,6 +327,31 @@ export const RemoteViewer: React.FC = () => {
           const msg = JSON.parse(event.data);
           if (msg.type === 'LIVE_STATE') {
             setLiveState(msg.payload as LiveState);
+          } else if (msg.type === 'AUTH_RESULT') {
+            if (msg.ok && typeof msg.deviceToken === 'string' && msg.deviceToken) {
+              try {
+                localStorage.setItem(DEVICE_TOKEN_STORAGE, msg.deviceToken);
+              } catch {
+                // Ignore storage quota/privacy mode errors
+              }
+            } else if (!msg.ok && msg.revoked) {
+              try {
+                localStorage.removeItem(DEVICE_TOKEN_STORAGE);
+              } catch {
+                // Ignore
+              }
+              const fallbackPin = pinRef.current.trim();
+              if (kiosk && fallbackPin && socket?.readyState === WebSocket.OPEN) {
+                socket.send(
+                  JSON.stringify({
+                    type: 'AUTH',
+                    pin: fallbackPin,
+                    rememberDevice: true,
+                    deviceName: getBrowserDeviceName()
+                  })
+                );
+              }
+            }
           } else if (msg.type === 'RTC_OFFER' || msg.type === 'RTC_ICE') {
             receiverRef.current?.handleSignal(msg as ParticipantSignalMessage);
           } else if (msg.type === 'TIME_SYNC') {
@@ -337,7 +386,13 @@ export const RemoteViewer: React.FC = () => {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       receiverRef.current?.dispose();
       receiverRef.current = null;
-      socket?.close();
+      if (socket) {
+        socket.onopen = null;
+        socket.onclose = null;
+        socket.onerror = null;
+        socket.onmessage = null;
+        socket.close();
+      }
       socketRef.current = null;
     };
   }, []);

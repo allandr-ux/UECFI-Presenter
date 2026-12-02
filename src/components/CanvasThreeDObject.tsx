@@ -502,7 +502,7 @@ export const CanvasThreeDObject: React.FC<CanvasThreeDObjectProps> = ({
       const depth = Math.max(0.02, config.depth);
       const bevelSize = Math.max(0, config.bevel);
 
-      const geometry = new THREE.ExtrudeGeometry(shapes, {
+      const rawGeometry = new THREE.ExtrudeGeometry(shapes, {
         depth,
         bevelEnabled: bevelSize > 0.001,
         bevelThickness: bevelSize,
@@ -512,11 +512,11 @@ export const CanvasThreeDObject: React.FC<CanvasThreeDObjectProps> = ({
       });
 
       // Center extrusion depth around Z = 0
-      geometry.translate(0, 0, -depth / 2);
+      rawGeometry.translate(0, 0, -depth / 2);
 
       // Map front/back face UVs accurately to the original PNG
-      const posAttr = geometry.attributes.position;
-      const uvAttr = geometry.attributes.uv;
+      const posAttr = rawGeometry.attributes.position;
+      const uvAttr = rawGeometry.attributes.uv;
       for (let i = 0; i < posAttr.count; i++) {
         const vx = posAttr.getX(i);
         const vy = posAttr.getY(i);
@@ -525,7 +525,8 @@ export const CanvasThreeDObject: React.FC<CanvasThreeDObjectProps> = ({
         uvAttr.setXY(i, flipX ? 1 - u : u, flipY ? 1 - v : v);
       }
       uvAttr.needsUpdate = true;
-      toCreasedNormals(geometry, Math.PI / 4);
+      const geometry = toCreasedNormals(rawGeometry, Math.PI / 4);
+      rawGeometry.dispose();
 
       const texture = new THREE.Texture(img);
       texture.colorSpace = THREE.SRGBColorSpace;
@@ -630,10 +631,11 @@ export const CanvasThreeDObject: React.FC<CanvasThreeDObjectProps> = ({
       activeSideTexture = sideTexture;
     };
 
+    const fetchAbort = new AbortController();
     if (imageSrc.startsWith('data:') || imageSrc.startsWith('blob:')) {
       img.src = imageSrc;
     } else {
-      void fetch(imageSrc)
+      void fetch(imageSrc, { signal: fetchAbort.signal })
         .then((res) => {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           return res.blob();
@@ -644,7 +646,7 @@ export const CanvasThreeDObject: React.FC<CanvasThreeDObjectProps> = ({
           img.src = objectUrlToRevoke;
         })
         .catch(() => {
-          if (disposed) return;
+          if (disposed || fetchAbort.signal.aborted) return;
           img.crossOrigin = 'anonymous';
           img.src = imageSrc;
         });
@@ -697,6 +699,8 @@ export const CanvasThreeDObject: React.FC<CanvasThreeDObjectProps> = ({
 
     return () => {
       disposed = true;
+      fetchAbort.abort();
+      img.onload = null;
       cancelAnimationFrame(rafId);
       observer?.disconnect();
       if (objectUrlToRevoke) URL.revokeObjectURL(objectUrlToRevoke);
@@ -705,6 +709,8 @@ export const CanvasThreeDObject: React.FC<CanvasThreeDObjectProps> = ({
       activeTexture?.dispose();
       activeSideTexture?.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
+      host.innerHTML = '';
     };
   }, [imageSrc, config.depth, config.bevel, config.material, config.edgeColor, config.edgeMode, flipX, flipY]);
 

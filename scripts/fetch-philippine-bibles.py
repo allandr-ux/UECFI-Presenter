@@ -5,6 +5,7 @@ extracts each *_usfx.xml into a single folder, injects <title>, <language>,
 <abbreviation>, and <copyright>, and saves with clean filenames.
 """
 
+import argparse
 import csv
 import io
 import os
@@ -16,7 +17,7 @@ from xml.sax.saxutils import escape
 
 CATALOG_URL = "https://ebible.org/Scriptures/translations.csv"
 DOWNLOAD_PAGE_URL = "https://ebible.org/download.php"
-OUT_DIR = "/Users/allanrodriguez/Documents/XML Bibles/Philippines"
+DEFAULT_OUT_DIR = os.path.join(os.getcwd(), "philippine-bibles")
 USER_AGENT = "UECFI-Presenter-Bible-Fetcher/1.0"
 
 
@@ -58,14 +59,19 @@ def fetch_philippine_ids() -> list[str]:
     unique_ids = []
     for tid in raw_ids:
         tid = tid.strip()
-        if tid and tid not in seen:
+        if tid and re.fullmatch(r"[A-Za-z0-9_-]+", tid) and tid not in seen:
             seen.add(tid)
             unique_ids.append(tid)
     return unique_ids
 
 
 def main() -> None:
-    os.makedirs(OUT_DIR, exist_ok=True)
+    parser = argparse.ArgumentParser(description="Fetch Philippine USFX Bible XMLs from eBible.org.")
+    parser.add_argument("--out-dir", default=DEFAULT_OUT_DIR, help="Output directory for downloaded XML files.")
+    args = parser.parse_args()
+    out_dir = os.path.abspath(args.out_dir)
+
+    os.makedirs(out_dir, exist_ok=True)
     ph_ids = fetch_philippine_ids()
 
     print(f"Fetching catalog metadata from {CATALOG_URL} ...")
@@ -112,7 +118,7 @@ def main() -> None:
         used_abbrs.add(abbr)
 
         out_name = safe_filename(f"{lang} - {short_title} ({abbr})") + ".xml"
-        out_path = os.path.join(OUT_DIR, out_name)
+        out_path = os.path.join(out_dir, out_name)
         if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
             ok_count += 1
             print(f"[{idx}/{len(ph_rows)}] EXISTS {abbr} -> {out_name}")
@@ -148,14 +154,14 @@ def main() -> None:
             continue
 
         enriched_xml = inject_usfx_metadata(xml_raw, title, lang, abbr, copyright_text)
-        out_name = safe_filename(f"{lang} - {short_title} ({abbr})") + ".xml"
-        out_path = os.path.join(OUT_DIR, out_name)
-        with open(out_path, "w", encoding="utf-8") as f:
+        tmp_path = f"{out_path}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
             f.write(enriched_xml)
+        os.replace(tmp_path, out_path)
         ok_count += 1
         print(f"[{idx}/{len(ph_rows)}] OK {abbr} -> {out_name}")
 
-    print(f"\nDone! Saved {ok_count} Philippine Bible XMLs to {OUT_DIR} (skipped {skip_count}).")
+    print(f"\nDone! Saved {ok_count} Philippine Bible XMLs to {out_dir} (skipped {skip_count}).")
 
 
 if __name__ == "__main__":

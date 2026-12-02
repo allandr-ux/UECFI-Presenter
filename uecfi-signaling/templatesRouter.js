@@ -238,15 +238,23 @@ function createR2Store() {
     fs.mkdirSync(path.join(baseDir, s), { recursive: true });
   }
   console.warn('[TEMPLATES] R2 env vars not set; using ephemeral local cache (.templates-cache/)');
+  const resolvedBaseDir = path.resolve(baseDir);
+  const safeLocalPath = (...segments) => {
+    const target = path.resolve(resolvedBaseDir, ...segments);
+    if (target !== resolvedBaseDir && !target.startsWith(resolvedBaseDir + path.sep)) {
+      throw new Error('Invalid local cache path');
+    }
+    return target;
+  };
   return {
     mode: 'local',
     async listByStatus(status) {
-      const dir = path.join(baseDir, status);
+      const dir = safeLocalPath(status);
       const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
       return files
         .map((f) => {
           try {
-            return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf-8'));
+            return JSON.parse(fs.readFileSync(safeLocalPath(status, f), 'utf-8'));
           } catch {
             return null;
           }
@@ -254,25 +262,29 @@ function createR2Store() {
         .filter(Boolean);
     },
     async get(status, id) {
-      const p = path.join(baseDir, status, `${id}.json`);
+      const p = safeLocalPath(status, `${id}.json`);
       if (!fs.existsSync(p)) return null;
-      return JSON.parse(fs.readFileSync(p, 'utf-8'));
+      try {
+        return JSON.parse(fs.readFileSync(p, 'utf-8'));
+      } catch {
+        return null;
+      }
     },
     async put(status, template) {
-      const p = path.join(baseDir, status, `${template.id}.json`);
+      const p = safeLocalPath(status, `${template.id}.json`);
       fs.writeFileSync(p, JSON.stringify(template, null, 2), 'utf-8');
     },
     async remove(status, id) {
-      const p = path.join(baseDir, status, `${id}.json`);
+      const p = safeLocalPath(status, `${id}.json`);
       if (fs.existsSync(p)) fs.unlinkSync(p);
     },
     async putAsset(assetId, fileName, buffer) {
-      const dir = path.join(baseDir, 'assets', assetId);
+      const dir = safeLocalPath('assets', assetId);
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, fileName), buffer);
+      fs.writeFileSync(safeLocalPath('assets', assetId, fileName), buffer);
     },
     async getAsset(assetId, fileName) {
-      const p = path.join(baseDir, 'assets', assetId, fileName);
+      const p = safeLocalPath('assets', assetId, fileName);
       if (!fs.existsSync(p)) return null;
       return {
         buffer: fs.readFileSync(p),
@@ -280,13 +292,13 @@ function createR2Store() {
       };
     },
     async removeAssets(templateId) {
-      const dir = path.join(baseDir, 'assets', templateId);
+      const dir = safeLocalPath('assets', templateId);
       if (fs.existsSync(dir)) {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
     async listJsonByPrefix(prefix) {
-      const dir = path.join(baseDir, ...prefix.split('/').filter(Boolean));
+      const dir = safeLocalPath(...prefix.split('/').filter(Boolean));
       if (!fs.existsSync(dir)) return [];
       const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
       return files
@@ -300,22 +312,26 @@ function createR2Store() {
         .filter(Boolean);
     },
     async getJsonByKey(key) {
-      const p = path.join(baseDir, ...key.split('/').filter(Boolean));
+      const p = safeLocalPath(...key.split('/').filter(Boolean));
       if (!fs.existsSync(p)) return null;
-      return JSON.parse(fs.readFileSync(p, 'utf-8'));
+      try {
+        return JSON.parse(fs.readFileSync(p, 'utf-8'));
+      } catch {
+        return null;
+      }
     },
     async putJsonByKey(key, obj) {
-      const p = path.join(baseDir, ...key.split('/').filter(Boolean));
+      const p = safeLocalPath(...key.split('/').filter(Boolean));
       fs.mkdirSync(path.dirname(p), { recursive: true });
       fs.writeFileSync(p, JSON.stringify(obj, null, 2), 'utf-8');
     },
     async putBinaryByKey(key, buffer) {
-      const p = path.join(baseDir, ...key.split('/').filter(Boolean));
+      const p = safeLocalPath(...key.split('/').filter(Boolean));
       fs.mkdirSync(path.dirname(p), { recursive: true });
       fs.writeFileSync(p, buffer);
     },
     async getBinaryByKey(key) {
-      const p = path.join(baseDir, ...key.split('/').filter(Boolean));
+      const p = safeLocalPath(...key.split('/').filter(Boolean));
       if (!fs.existsSync(p)) return null;
       return {
         buffer: fs.readFileSync(p),
@@ -323,11 +339,11 @@ function createR2Store() {
       };
     },
     async deleteByKey(key) {
-      const p = path.join(baseDir, ...key.split('/').filter(Boolean));
+      const p = safeLocalPath(...key.split('/').filter(Boolean));
       if (fs.existsSync(p)) fs.unlinkSync(p);
     },
     async deleteByPrefix(prefix) {
-      const dir = path.join(baseDir, ...prefix.split('/').filter(Boolean));
+      const dir = safeLocalPath(...prefix.split('/').filter(Boolean));
       if (fs.existsSync(dir)) {
         fs.rmSync(dir, { recursive: true, force: true });
       }
@@ -354,14 +370,49 @@ function guessContentType(fileName) {
   return map[ext] || 'application/octet-stream';
 }
 
+const ALLOWED_TEMPLATE_ASSET_EXTS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.glb',
+  '.mp3',
+  '.wav',
+  '.m4a',
+  '.ogg',
+  '.aac'
+]);
+
+const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+
 function getSessionSecret() {
-  return (
-    process.env.ADMIN_SESSION_SECRET ||
-    crypto
-      .createHash('sha256')
-      .update(`uecfi-admin:${process.env.ADMIN_PASSWORD || 'dev-insecure-secret'}`)
-      .digest('hex')
-  );
+  return process.env.ADMIN_SESSION_SECRET || EPHEMERAL_SESSION_SECRET;
+}
+
+function createSimpleRateLimiter(windowMs, maxHits) {
+  const hits = new Map();
+  const timer = setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of hits.entries()) {
+      if (now >= v.resetAt) hits.delete(k);
+    }
+  }, Math.max(windowMs, 60_000));
+  if (timer.unref) timer.unref();
+  return (req, res, next) => {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const now = Date.now();
+    let entry = hits.get(ip);
+    if (!entry || now >= entry.resetAt) {
+      entry = { count: 0, resetAt: now + windowMs };
+      hits.set(ip, entry);
+    }
+    entry.count += 1;
+    if (entry.count > maxHits) {
+      return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+    }
+    next();
+  };
 }
 
 function signSessionToken(expiresAt) {
@@ -391,8 +442,12 @@ function parseCookies(cookieHeader) {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
     const k = part.slice(0, idx).trim();
-    const v = decodeURIComponent(part.slice(idx + 1).trim());
-    out[k] = v;
+    const rawVal = part.slice(idx + 1).trim();
+    try {
+      out[k] = decodeURIComponent(rawVal);
+    } catch {
+      out[k] = rawVal;
+    }
   }
   return out;
 }
@@ -450,25 +505,41 @@ function createTemplatesRouter() {
     }
   });
 
+  const assetUploadLimiter = createSimpleRateLimiter(60_000, 30);
+  const templateSubmitLimiter = createSimpleRateLimiter(15 * 60_000, 20);
+  const adminLoginLimiter = createSimpleRateLimiter(15 * 60_000, 10);
+
   // Public: upload a single binary asset file (image, background, 3D .glb, thumbnail)
   router.post(
     '/api/templates/assets',
-    express.raw({ type: '*/*', limit: '50mb' }),
+    assetUploadLimiter,
+    express.raw({ type: '*/*', limit: '15mb' }),
     async (req, res) => {
       try {
         const buffer = Buffer.isBuffer(req.body) ? req.body : null;
         if (!buffer || buffer.length === 0) {
           return res.status(400).json({ error: 'Empty file body.' });
         }
-        const rawName = String(req.query.name || req.headers['x-file-name'] || 'asset.bin');
-        const safeFileName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100) || 'asset.bin';
+        const rawName = path.basename(String(req.query.name || req.headers['x-file-name'] || 'asset.png'));
+        const safeFileName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
+        if (!safeFileName || safeFileName === '.' || safeFileName === '..') {
+          return res.status(400).json({ error: 'Invalid file name.' });
+        }
+        const ext = path.extname(safeFileName).toLowerCase();
+        if (!ALLOWED_TEMPLATE_ASSET_EXTS.has(ext)) {
+          return res.status(400).json({ error: `Unsupported template asset type: ${ext || '(none)'}` });
+        }
+
         const requestedFolder = sanitizeTemplateId(req.query.templateId || req.headers['x-template-id']);
+        if (requestedFolder) {
+          const existing = await findTemplateAcrossStatuses(requestedFolder);
+          if (existing && existing.status !== 'pending') {
+            return res.status(403).json({ error: 'Cannot modify assets of an existing template.' });
+          }
+        }
         const assetId = requestedFolder || `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-        const contentType =
-          typeof req.headers['content-type'] === 'string' &&
-          req.headers['content-type'] !== 'application/octet-stream'
-            ? req.headers['content-type'].split(';')[0].trim()
-            : guessContentType(safeFileName);
+        // Derive Content-Type strictly from allowlisted extension rather than trusting client headers
+        const contentType = guessContentType(safeFileName);
         await store.putAsset(assetId, safeFileName, buffer, contentType);
         res.status(201).json({
           ok: true,
@@ -486,14 +557,16 @@ function createTemplatesRouter() {
     try {
       const assetId = sanitizeTemplateId(req.params.assetId);
       const fileName = String(req.params.fileName || '').replace(/[^a-zA-Z0-9._-]/g, '');
-      if (!assetId || !fileName) {
+      if (!assetId || !fileName || fileName === '.' || fileName === '..') {
         return res.status(400).json({ error: 'Invalid asset path' });
       }
       const asset = await store.getAsset(assetId, fileName);
       if (!asset) {
         return res.status(404).json({ error: 'Asset not found' });
       }
-      res.setHeader('Content-Type', asset.contentType || guessContentType(fileName));
+      res.setHeader('Content-Type', guessContentType(fileName));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       res.send(asset.buffer);
     } catch (err) {
@@ -503,7 +576,7 @@ function createTemplatesRouter() {
   });
 
   // Public: submit a new template for moderation
-  router.post('/api/templates', express.json({ limit: '50mb' }), async (req, res) => {
+  router.post('/api/templates', templateSubmitLimiter, express.json({ limit: '10mb' }), async (req, res) => {
     try {
       const { id: requestedIdRaw, title, category, author, thumbnailUrl, thumbnailDataUrl, slide, mediaAssets } = req.body || {};
       const cleanTitle = String(title || '').trim().slice(0, 80);
@@ -567,7 +640,7 @@ function createTemplatesRouter() {
   });
 
   // Admin auth
-  router.post('/api/admin/login', express.json(), (req, res) => {
+  router.post('/api/admin/login', adminLoginLimiter, express.json({ limit: '32kb' }), (req, res) => {
     const expected = process.env.ADMIN_PASSWORD;
     if (!expected) {
       return res.status(503).json({ error: 'ADMIN_PASSWORD is not configured on the server.' });
@@ -583,13 +656,17 @@ function createTemplatesRouter() {
     const isProd = process.env.NODE_ENV === 'production';
     res.setHeader(
       'Set-Cookie',
-      `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}; SameSite=Lax${isProd ? '; Secure' : ''}`
+      `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}; SameSite=Strict${isProd ? '; Secure' : ''}`
     );
     res.json({ ok: true, token });
   });
 
   router.post('/api/admin/logout', (req, res) => {
-    res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`);
+    const isProd = process.env.NODE_ENV === 'production';
+    res.setHeader(
+      'Set-Cookie',
+      `${COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict${isProd ? '; Secure' : ''}`
+    );
     res.json({ ok: true });
   });
 

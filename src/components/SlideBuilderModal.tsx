@@ -579,65 +579,68 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
     return () => obs.disconnect();
   }, [open]);
 
+  const keyDownHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyDownHandlerRef.current = (e: KeyboardEvent) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      handleSaveDeck();
+      return;
+    }
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+      if (!editingTextId) {
+        e.preventDefault();
+        setSelectedElIds(elements.map((el) => el.id));
+      }
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        handleRedo();
+      } else {
+        handleUndo();
+      }
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      handleRedo();
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+      if (selectedElements.length > 0) {
+        e.preventDefault();
+        handleCopySelection();
+      }
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
+      if (copiedClipboard && copiedClipboard.items.length > 0) {
+        e.preventDefault();
+        handlePasteCopied();
+      }
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+      if (selectedElements.length > 0 && !editingTextId && !editingFrameId) {
+        e.preventDefault();
+        handleDuplicateSelection();
+      }
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'g') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        handleUngroupSelected();
+      } else {
+        handleGroupSelected();
+      }
+    } else if (e.key === 'Enter' && selectedEl?.kind === 'text' && !editingTextId) {
+      e.preventDefault();
+      setEditingTextId(selectedEl.id);
+    } else if ((e.key === 'Backspace' || e.key === 'Delete') && selectedElIds.length > 0 && !editingTextId && !editingFrameId) {
+      e.preventDefault();
+      const toRemove = new Set(selectedElIds);
+      updateActiveElements((prev) => prev.filter((item) => !toRemove.has(item.id)));
+      setSelectedElIds([]);
+    } else if ((e.key === 'Escape' || e.key === 'Enter') && editingFrameId) {
+      e.preventDefault();
+      setEditingFrameId(null);
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        handleSaveDeck();
-        return;
-      }
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
-        if (!editingTextId) {
-          e.preventDefault();
-          setSelectedElIds(elements.map((el) => el.id));
-        }
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) {
-          handleRedo();
-        } else {
-          handleUndo();
-        }
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        handleRedo();
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
-        if (selectedElements.length > 0) {
-          e.preventDefault();
-          handleCopySelection();
-        }
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
-        if (copiedClipboard && copiedClipboard.items.length > 0) {
-          e.preventDefault();
-          handlePasteCopied();
-        }
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
-        if (selectedElements.length > 0 && !editingTextId && !editingFrameId) {
-          e.preventDefault();
-          handleDuplicateSelection();
-        }
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'g') {
-        e.preventDefault();
-        if (e.shiftKey) {
-          handleUngroupSelected();
-        } else {
-          handleGroupSelected();
-        }
-      } else if (e.key === 'Enter' && selectedEl?.kind === 'text' && !editingTextId) {
-        e.preventDefault();
-        setEditingTextId(selectedEl.id);
-      } else if ((e.key === 'Backspace' || e.key === 'Delete') && selectedElIds.length > 0 && !editingTextId && !editingFrameId) {
-        e.preventDefault();
-        const toRemove = new Set(selectedElIds);
-        updateActiveElements((prev) => prev.filter((item) => !toRemove.has(item.id)));
-        setSelectedElIds([]);
-      } else if ((e.key === 'Escape' || e.key === 'Enter') && editingFrameId) {
-        e.preventDefault();
-        setEditingFrameId(null);
-      }
-    };
+    const onKeyDown = (e: KeyboardEvent) => keyDownHandlerRef.current(e);
     // On Windows, releasing Alt focuses the application menu bar and steals subsequent
     // canvas shortcuts (Delete, arrows). Suppress Alt keyup while Slide Builder is open.
     const onKeyUp = (e: KeyboardEvent) => {
@@ -652,7 +655,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  });
+  }, [open]);
 
   // Focus the inline canvas textarea whenever entering Canva-style inline text editing
   useEffect(() => {
@@ -2548,13 +2551,23 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
     savedTimerRef.current = window.setTimeout(() => setJustSaved(false), 1800);
   };
 
+  const saveDeckRef = useRef(handleSaveDeck);
+  saveDeckRef.current = handleSaveDeck;
+
+  useEffect(() => {
+    return () => {
+      if (designFeedbackTimerRef.current) window.clearTimeout(designFeedbackTimerRef.current);
+      if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+    };
+  }, []);
+
   // Debounced autosave (1s after edits) whenever changes differ from the last saved snapshot
   useEffect(() => {
     if (!open) return;
     const snapshot = JSON.stringify({ title, themeBackground, slides, presBox, partBox, nameplateStyle });
     if (snapshot === lastSavedSnapshotRef.current) return;
     const timer = window.setTimeout(() => {
-      handleSaveDeck();
+      saveDeckRef.current();
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [open, title, themeBackground, slides, presBox, partBox, nameplateStyle]);

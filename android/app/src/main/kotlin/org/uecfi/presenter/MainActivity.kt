@@ -26,7 +26,6 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     WindowCompat.setDecorFitsSystemWindows(window, false)
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    acquireLowLatencyWifiLock()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
       window.attributes.layoutInDisplayCutoutMode =
         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -49,6 +48,20 @@ class MainActivity : ComponentActivity() {
     super.onWindowFocusChanged(hasFocus)
     if (hasFocus) {
       hideSystemBars()
+    }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    acquireLowLatencyWifiLock()
+  }
+
+  override fun onStop() {
+    super.onStop()
+    runCatching {
+      if (wifiLock?.isHeld == true) {
+        wifiLock?.release()
+      }
     }
   }
 

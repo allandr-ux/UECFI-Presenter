@@ -321,6 +321,10 @@ class PresenterWsClient(syncCacheDir: File? = null) {
   fun shutdown() {
     disconnect()
     scope.cancel()
+    runCatching {
+      client.dispatcher.executorService.shutdown()
+      client.connectionPool.evictAll()
+    }
   }
 
   fun sendCommand(
@@ -343,7 +347,7 @@ class PresenterWsClient(syncCacheDir: File? = null) {
         bookIndex = bookIndex,
         chapterNum = chapterNum,
         verseNum = verseNum,
-        pin = activePin,
+        pin = if (activeDeviceToken == null) activePin else null,
       ),
     )
     return socket.send(payload)
@@ -358,7 +362,9 @@ class PresenterWsClient(syncCacheDir: File? = null) {
         put("type", JsonPrimitive("CHAT_SEND"))
         put("text", JsonPrimitive(clean))
         put("deviceName", JsonPrimitive(deviceLabel()))
-        activePin?.let { put("pin", JsonPrimitive(it)) }
+        if (activeDeviceToken == null) {
+          activePin?.let { put("pin", JsonPrimitive(it)) }
+        }
         activeDeviceToken?.let { put("token", JsonPrimitive(it)) }
       },
     ).toString()

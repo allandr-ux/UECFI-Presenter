@@ -334,6 +334,10 @@ export class ScrcpyManager {
       bitrate = 6_000_000
     } = options;
 
+    if (!/^[a-zA-Z0-9._-]+$/.test(cameraId)) {
+      throw new Error('Invalid cameraId.');
+    }
+
     const streamId = `${serial}:${cameraId}`;
     const existing = this.activeStreams.get(streamId);
     if (existing && !existing.stopped) {
@@ -462,11 +466,15 @@ export class ScrcpyManager {
 
         // Incremental binary parser for scrcpy v5.0.1 stream:
         // [4B codec_id] followed by [12B header (+ payload if media packet)]...
-        let buffer = Buffer.alloc(0);
+        let buffer: Buffer = Buffer.alloc(0);
         let codecRead = false;
 
         sock.on('data', (chunk: Buffer) => {
-          buffer = Buffer.concat([buffer, chunk]);
+          if (buffer.length + chunk.length > 16 * 1024 * 1024) {
+            void this.stopCamera(streamId);
+            return;
+          }
+          buffer = buffer.length === 0 ? chunk : Buffer.concat([buffer, chunk]);
 
           if (!codecRead) {
             if (buffer.length < 4) return;
@@ -502,6 +510,10 @@ export class ScrcpyManager {
             }
 
             const payloadSize = buffer.readUInt32BE(8);
+            if (payloadSize > 16 * 1024 * 1024) {
+              void this.stopCamera(streamId);
+              return;
+            }
             if (buffer.length < 12 + payloadSize) {
               break;
             }
@@ -698,12 +710,20 @@ export class ScrcpyManager {
     const startedAt = Date.now();
     let busy = false;
 
+    const scheduleSessionEvict = () => {
+      const evictTimer = setTimeout(() => {
+        this.qrSessions.delete(sessionId);
+      }, 60_000);
+      if (evictTimer.unref) evictTimer.unref();
+    };
+
     const poll = async () => {
       if (state.cancelled || busy) return;
       if (Date.now() - startedAt > 90_000) {
         state.status = { status: 'error', message: 'QR pairing timed out. Try again.' };
         if (state.timer) clearInterval(state.timer);
         state.timer = null;
+        scheduleSessionEvict();
         return;
       }
 
@@ -777,6 +797,7 @@ export class ScrcpyManager {
             message: 'Paired! If it does not appear automatically, enter the IP:Port shown on Wireless debugging.'
           };
         }
+        scheduleSessionEvict();
       } catch {
         // Ignore transient mdns poll errors
       } finally {

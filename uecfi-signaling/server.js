@@ -16,18 +16,78 @@
 
 const express = require('express');
 const http = require('http');
+const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 const path = require('path');
 const cors = require('cors');
 const { createTemplatesRouter } = require('./templatesRouter');
 const { createLibraryRouter } = require('./libraryRouter');
 
+const MAX_ROOMS = 200;
+const MAX_GUESTS_PER_ROOM = 30;
+const MAX_WS_PAYLOAD_BYTES = 256 * 1024; // 256 KB
+const MAX_PROGRAM_STATE_BYTES = 128 * 1024; // 128 KB
+
+function createRateLimiter(windowMs, maxHits) {
+  const hits = new Map();
+  // Periodically prune expired rate-limit entries to prevent unbounded memory growth
+  const pruneTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of hits.entries()) {
+      if (now >= entry.resetAt) hits.delete(key);
+    }
+  }, Math.max(windowMs, 60_000));
+  if (pruneTimer.unref) pruneTimer.unref();
+
+  return (req, res, next) => {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const now = Date.now();
+    let entry = hits.get(ip);
+    if (!entry || now >= entry.resetAt) {
+      entry = { count: 0, resetAt: now + windowMs };
+      hits.set(ip, entry);
+    }
+    entry.count += 1;
+    if (entry.count > maxHits) {
+      return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+    }
+    next();
+  };
+}
+
 const app = express();
-app.use(cors());
-const jsonParser = express.json({ limit: '50mb' });
+app.set('trust proxy', 1);
+
+// Restrict CORS when ALLOWED_ORIGINS is configured; otherwise allow Electron/local origins cleanly
+const allowedOrigins = process.env.ALLOWED_ORIGINS
+  ? new Set(process.env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean))
+  : null;
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || !allowedOrigins || allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    credentials: true
+  })
+);
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (req.path === '/admin' || req.path === '/admin.html') {
+    res.setHeader('X-Frame-Options', 'DENY');
+  }
+  next();
+});
+
+const jsonParser = express.json({ limit: '1mb' });
 app.use((req, res, next) => {
   if (
+    req.path === '/api/templates' ||
     req.path === '/api/templates/assets' ||
+    /^\/api\/admin\/library\/[^/]+$/.test(req.path) ||
     /^\/api\/admin\/library\/[^/]+\/files$/.test(req.path)
   ) {
     return next();
@@ -55,8 +115,11 @@ app.get('/health', (req, res) => {
   });
 });
 
+const roomLookupLimiter = createRateLimiter(60_000, 60);
+const iceConfigLimiter = createRateLimiter(60_000, 30);
+
 // Optional API to check if a specific room is active before connecting
-app.get('/api/room/:roomId', (req, res) => {
+app.get('/api/room/:roomId', roomLookupLimiter, (req, res) => {
   const room = rooms.get(req.params.roomId.toLowerCase().trim());
   if (!room) {
     return res.status(404).json({ exists: false, message: 'Room not found or host is offline.' });
@@ -69,7 +132,7 @@ app.get('/api/room/:roomId', (req, res) => {
 });
 
 // Provide WebRTC ICE server configuration (STUN + optional Cloudflare/env TURN for strict NATs)
-app.get('/api/ice-config', async (req, res) => {
+app.get('/api/ice-config', iceConfigLimiter, async (req, res) => {
   const iceServers = [
     { urls: 'stun:stun.cloudflare.com:3478' },
     { urls: 'stun:stun.l.google.com:19302' },
@@ -126,18 +189,40 @@ app.get('/api/ice-config', async (req, res) => {
 const server = http.createServer(app);
 
 // WebSocket server running on /ws path to support clean proxying
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_WS_PAYLOAD_BYTES });
 
 /**
  * In-memory room store.
  * Map<string, {
  *   roomId: string,
  *   secretKey: string,
+ *   hostToken: string,
+ *   cleanupTimer: NodeJS.Timeout | null,
  *   host: { ws: WebSocket, id: string, name: string } | null,
- *   guests: Map<string, { ws: WebSocket, guestId: string, guestName: string, onStage: boolean }>
+ *   guests: Map<string, { ws: WebSocket, guestId: string, guestToken: string, guestName: string, onStage: boolean }>
  * }>
  */
 const rooms = new Map();
+
+function cancelRoomCleanup(room) {
+  if (room && room.cleanupTimer) {
+    clearTimeout(room.cleanupTimer);
+    room.cleanupTimer = null;
+  }
+}
+
+function scheduleRoomCleanupIfEmpty(roomId) {
+  const room = rooms.get(roomId);
+  if (!room || room.host || room.guests.size > 0) return;
+  cancelRoomCleanup(room);
+  room.cleanupTimer = setTimeout(() => {
+    const currentRoom = rooms.get(roomId);
+    if (currentRoom && !currentRoom.host && currentRoom.guests.size === 0) {
+      rooms.delete(roomId);
+      console.log(`[ROOM] Pruned inactive room: ${roomId}`);
+    }
+  }, 5 * 60 * 1000);
+}
 
 /**
  * Safely send a JSON payload over a WebSocket if the connection is currently OPEN.
@@ -155,6 +240,7 @@ function safeSend(ws, data) {
 wss.on('connection', (ws, req) => {
   ws.isAlive = true;
   ws.sessionMeta = null; // Stored upon joining: { role, roomId, id, name }
+  ws.failedAuthCount = 0;
 
   ws.on('pong', () => {
     ws.isAlive = true;
@@ -165,28 +251,41 @@ wss.on('connection', (ws, req) => {
     try {
       msg = JSON.parse(messageRaw);
     } catch (e) {
-      console.error('[WS] Failed to parse message JSON:', messageRaw);
+      console.error('[WS] Failed to parse message JSON');
       return;
     }
 
-    const { type, roomId, secretKey } = msg;
-    const cleanRoomId = roomId ? String(roomId).toLowerCase().trim() : null;
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg)) {
+      return;
+    }
 
-    switch (type) {
+    try {
+      const { type, roomId, secretKey } = msg;
+      const cleanRoomId = roomId ? String(roomId).toLowerCase().trim().slice(0, 64) : null;
+
+      switch (type) {
       // -------------------------------------------------------------------
       // 1. HOST JOIN (UECFI Presenter Desktop App)
       // -------------------------------------------------------------------
       case 'join-host': {
-        if (!cleanRoomId || !secretKey) {
+        if (!cleanRoomId || !secretKey || typeof secretKey !== 'string') {
           return safeSend(ws, { type: 'error', message: 'Centro Code and Access Code are required.' });
         }
 
         let room = rooms.get(cleanRoomId);
         if (!room) {
-          // Initialize new centro room session
+          if (rooms.size >= MAX_ROOMS) {
+            return safeSend(ws, { type: 'error', message: 'Server room capacity reached. Try again later.' });
+          }
+          // Initialize new centro room session with a server-issued hostToken
           room = {
             roomId: cleanRoomId,
             secretKey: String(secretKey).trim(),
+            hostToken:
+              typeof msg.hostToken === 'string' && msg.hostToken.length >= 16
+                ? msg.hostToken
+                : crypto.randomBytes(24).toString('hex'),
+            cleanupTimer: null,
             host: null,
             guests: new Map(),
             lastProgramState: null
@@ -195,11 +294,30 @@ wss.on('connection', (ws, req) => {
         } else {
           // Verify Secret Key if room already exists
           if (room.secretKey !== String(secretKey).trim()) {
-            return safeSend(ws, { type: 'error', message: 'Incorrect Access Code for this Centro.' });
+            ws.failedAuthCount += 1;
+            safeSend(ws, { type: 'error', message: 'Incorrect Access Code for this Centro.' });
+            if (ws.failedAuthCount >= 5) {
+              try { ws.close(1008, 'Too many failed auth attempts'); } catch (e) {}
+            }
+            return;
+          }
+          // Prevent a guest who only knows secretKey from kicking off an active host
+          if (
+            room.host &&
+            room.host.ws !== ws &&
+            room.host.ws.readyState === WebSocket.OPEN &&
+            msg.hostToken !== room.hostToken
+          ) {
+            return safeSend(ws, {
+              type: 'error',
+              message: 'A host is already active in this room.'
+            });
           }
         }
 
-        // Clean up any previous host socket to avoid race condition upon close
+        cancelRoomCleanup(room);
+
+        // Clean up any previous host socket (e.g. stale/reconnecting with valid hostToken)
         if (room.host && room.host.ws !== ws) {
           try {
             room.host.ws.sessionMeta = null;
@@ -208,7 +326,7 @@ wss.on('connection', (ws, req) => {
         }
 
         // Register host
-        room.host = { ws, id: 'host', name: msg.hostName || 'UECFI Presenter' };
+        room.host = { ws, id: 'host', name: String(msg.hostName || 'UECFI Presenter').slice(0, 80) };
         ws.sessionMeta = { role: 'host', roomId: cleanRoomId, id: 'host' };
 
         console.log(`[ROOM] Host joined room: ${cleanRoomId}`);
@@ -224,6 +342,7 @@ wss.on('connection', (ws, req) => {
         safeSend(ws, {
           type: 'host-joined',
           roomId: cleanRoomId,
+          hostToken: room.hostToken,
           guests: guestList
         });
 
@@ -238,11 +357,10 @@ wss.on('connection', (ws, req) => {
       // 2. GUEST JOIN (Remote Speaker / Elder via Browser)
       // -------------------------------------------------------------------
       case 'join-guest': {
-        const guestId = msg.guestId || `guest_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-        const guestName = (msg.guestName || 'Remote Participant').trim();
-        const centroOrPosition = String(msg.centroOrPosition || '').trim();
+        const guestName = String(msg.guestName || 'Remote Participant').trim().slice(0, 80);
+        const centroOrPosition = String(msg.centroOrPosition || '').trim().slice(0, 80);
 
-        if (!cleanRoomId || !secretKey) {
+        if (!cleanRoomId || !secretKey || typeof secretKey !== 'string') {
           return safeSend(ws, { type: 'error', message: 'Centro Code and Access Code are required.' });
         }
 
@@ -255,25 +373,51 @@ wss.on('connection', (ws, req) => {
         }
 
         if (room.secretKey !== String(secretKey).trim()) {
-          return safeSend(ws, { type: 'error', message: 'Invalid Passcode/Secret Key.' });
+          ws.failedAuthCount += 1;
+          safeSend(ws, { type: 'error', message: 'Invalid Passcode/Secret Key.' });
+          if (ws.failedAuthCount >= 5) {
+            try { ws.close(1008, 'Too many failed auth attempts'); } catch (e) {}
+          }
+          return;
         }
 
-        // Clean up any stale socket for this guest ID if reconnecting
-        const existingGuest = room.guests.get(guestId);
-        if (existingGuest && existingGuest.ws !== ws) {
+        cancelRoomCleanup(room);
+
+        // Only allow reclaiming an existing guestId if the client presents the matching guestToken
+        const requestedExisting =
+          typeof msg.guestId === 'string' ? room.guests.get(msg.guestId) : null;
+        const canReclaim =
+          requestedExisting &&
+          typeof msg.guestToken === 'string' &&
+          msg.guestToken === requestedExisting.guestToken;
+
+        if (!canReclaim && room.guests.size >= MAX_GUESTS_PER_ROOM) {
+          return safeSend(ws, { type: 'error', message: 'Room is full.' });
+        }
+
+        const guestId = canReclaim
+          ? requestedExisting.guestId
+          : `guest_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+        const guestToken = canReclaim
+          ? requestedExisting.guestToken
+          : crypto.randomBytes(20).toString('hex');
+
+        // Clean up any stale socket for this guest ID if reconnecting with valid guestToken
+        if (canReclaim && requestedExisting.ws !== ws) {
           try {
-            existingGuest.ws.sessionMeta = null;
-            existingGuest.ws.close();
+            requestedExisting.ws.sessionMeta = null;
+            requestedExisting.ws.close();
           } catch (e) {}
         }
 
-        // Register guest in the Green Room (initially onStage = false)
+        // Register guest in the Green Room (initially onStage = false unless reclaiming)
         const guestObj = {
           ws,
           guestId,
+          guestToken,
           guestName,
           centroOrPosition,
-          onStage: false
+          onStage: canReclaim ? requestedExisting.onStage : false
         };
         room.guests.set(guestId, guestObj);
         ws.sessionMeta = { role: 'guest', roomId: cleanRoomId, id: guestId, name: guestName };
@@ -284,10 +428,11 @@ wss.on('connection', (ws, req) => {
         safeSend(ws, {
           type: 'guest-joined',
           guestId,
+          guestToken,
           guestName,
           centroOrPosition,
           roomId: cleanRoomId,
-          onStage: false,
+          onStage: guestObj.onStage,
           hostOnline: !!room.host,
           programState: room.lastProgramState
         });
@@ -299,7 +444,7 @@ wss.on('connection', (ws, req) => {
             guestId,
             guestName,
             centroOrPosition,
-            onStage: false
+            onStage: guestObj.onStage
           });
         }
         break;
@@ -400,7 +545,7 @@ wss.on('connection', (ws, req) => {
         } else if (ws.sessionMeta.role === 'guest' && room.host) {
           safeSend(room.host.ws, {
             type: 'guest-return-audio',
-            guestId: ws.sessionMeta.guestId,
+            guestId: ws.sessionMeta.id,
             muted: Boolean(msg.muted)
           });
         }
@@ -468,6 +613,10 @@ wss.on('connection', (ws, req) => {
         const room = ws.sessionMeta ? rooms.get(ws.sessionMeta.roomId) : null;
         if (!room || ws.sessionMeta.role !== 'host') return;
 
+        const serializedProgram = JSON.stringify(msg.programState ?? null);
+        if (serializedProgram.length > MAX_PROGRAM_STATE_BYTES) {
+          return safeSend(ws, { type: 'error', message: 'Program state payload too large.' });
+        }
         room.lastProgramState = msg.programState;
         // Broadcast slide/verse information to all guests in the green room
         for (const guest of room.guests.values()) {
@@ -485,7 +634,7 @@ wss.on('connection', (ws, req) => {
       case 'leave-guest': {
         const room = ws.sessionMeta ? rooms.get(ws.sessionMeta.roomId) : null;
         if (!room) return;
-        const guestId = (ws.sessionMeta && ws.sessionMeta.id) || msg.guestId;
+        const guestId = ws.sessionMeta.id;
         console.log(`[ROOM] Explicit leave from guest ${guestId}`);
         room.guests.delete(guestId);
         if (room.host) {
@@ -494,6 +643,7 @@ wss.on('connection', (ws, req) => {
             guestId
           });
         }
+        scheduleRoomCleanupIfEmpty(room.roomId);
         ws.sessionMeta = null;
         try { ws.close(); } catch (e) {}
         break;
@@ -510,6 +660,9 @@ wss.on('connection', (ws, req) => {
 
       default:
         console.warn('[WS] Unhandled message type:', msg.type);
+      }
+    } catch (err) {
+      console.error('[WS] Error handling message:', err);
     }
   });
 
@@ -531,16 +684,7 @@ wss.on('connection', (ws, req) => {
         for (const guest of room.guests.values()) {
           safeSend(guest.ws, { type: 'host-status', online: false });
         }
-        // If no guests remain, clean up the empty room after 5 minutes
-        if (room.guests.size === 0) {
-          setTimeout(() => {
-            const currentRoom = rooms.get(roomId);
-            if (currentRoom && !currentRoom.host && currentRoom.guests.size === 0) {
-              rooms.delete(roomId);
-              console.log(`[ROOM] Pruned inactive room: ${roomId}`);
-            }
-          }, 5 * 60 * 1000);
-        }
+        scheduleRoomCleanupIfEmpty(roomId);
       } else {
         console.log(`[ROOM] Superseded host socket closed for room: ${roomId} (active host untouched).`);
       }
@@ -557,6 +701,7 @@ wss.on('connection', (ws, req) => {
             guestId: id
           });
         }
+        scheduleRoomCleanupIfEmpty(roomId);
       } else {
         console.log(`[ROOM] Superseded guest socket closed for guest: ${id} (active session untouched).`);
       }

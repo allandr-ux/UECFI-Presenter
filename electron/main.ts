@@ -741,7 +741,13 @@ app.whenReady().then(async () => {
   protocol.handle('uecfi-media', async (request) => {
     try {
       const reqUrl = new URL(request.url);
-      const safeFile = path.basename(reqUrl.pathname);
+      let decodedPath = reqUrl.pathname;
+      try {
+        decodedPath = decodeURIComponent(reqUrl.pathname);
+      } catch {
+        return new Response('Bad Request', { status: 400 });
+      }
+      const safeFile = path.basename(decodedPath);
       const targetPath = path.join(mediaDir, safeFile);
       if (!safeFile || !fs.existsSync(targetPath)) {
         return new Response('Not Found', { status: 404 });
@@ -890,6 +896,15 @@ app.whenReady().then(async () => {
       ) {
         if (mainScreenWindow && !mainScreenWindow.isDestroyed()) {
           mainScreenWindow.webContents.send('participants:signal', msg);
+        }
+        return;
+      }
+      if (
+        (msg.type === 'RTC_OFFER' || msg.type === 'RTC_ANSWER' || msg.type === 'RTC_ICE') &&
+        msg.toId === 'screen:overflow'
+      ) {
+        if (overflowScreenWindow && !overflowScreenWindow.isDestroyed()) {
+          overflowScreenWindow.webContents.send('participants:signal', msg);
         }
         return;
       }

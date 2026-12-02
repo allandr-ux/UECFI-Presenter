@@ -8,13 +8,14 @@ const {
 } = require('./templatesRouter');
 
 const VALID_KINDS = ['bibles', 'lyrics', 'docs', 'songs', 'images'];
+const BLOCKED_LIBRARY_EXTS = new Set(['.html', '.htm', '.svg', '.js', '.mjs', '.xhtml']);
 
 function sanitizeFileName(raw) {
-  return (
-    String(raw || 'file.bin')
-      .replace(/[^a-zA-Z0-9._-]/g, '_')
-      .slice(0, 120) || 'file.bin'
-  );
+  const clean = String(raw || 'file.bin')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 120);
+  if (!clean || clean === '.' || clean === '..') return '';
+  return clean;
 }
 
 function normalizeKind(raw) {
@@ -67,7 +68,9 @@ function createLibraryRouter(sharedStore) {
       const key = `library/${kind}/files/${itemId}/${fileName}`;
       const file = await store.getBinaryByKey(key);
       if (!file) return res.status(404).json({ error: 'File not found' });
-      res.setHeader('Content-Type', file.contentType || guessContentType(fileName));
+      res.setHeader('Content-Type', guessContentType(fileName));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       if (req.query.download === '1') {
         res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
@@ -109,11 +112,14 @@ function createLibraryRouter(sharedStore) {
           sanitizeTemplateId(req.query.itemId || req.headers['x-item-id']) ||
           `${kind.slice(0, 3)}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
         const fileName = sanitizeFileName(req.query.name || req.headers['x-file-name'] || 'file.bin');
-        const contentType =
-          typeof req.headers['content-type'] === 'string' &&
-          req.headers['content-type'] !== 'application/octet-stream'
-            ? req.headers['content-type'].split(';')[0].trim()
-            : guessContentType(fileName);
+        if (!fileName) {
+          return res.status(400).json({ error: 'Invalid file name' });
+        }
+        const ext = fileName.includes('.') ? fileName.slice(fileName.lastIndexOf('.')).toLowerCase() : '';
+        if (BLOCKED_LIBRARY_EXTS.has(ext)) {
+          return res.status(400).json({ error: `Unsupported file type: ${ext}` });
+        }
+        const contentType = guessContentType(fileName);
         const key = `library/${kind}/files/${itemId}/${fileName}`;
         await store.putBinaryByKey(key, buffer, contentType);
         res.status(201).json({
@@ -135,8 +141,13 @@ function createLibraryRouter(sharedStore) {
   router.post('/api/admin/library/:kind', requireAdmin, express.json({ limit: '10mb' }), async (req, res) => {
     const kind = normalizeKind(req.params.kind);
     if (!kind) return res.status(400).json({ error: 'Invalid library kind' });
+    let savedCount = 0;
     try {
-      const rawList = Array.isArray(req.body?.items) ? req.body.items : [req.body];
+      const rawList = Array.isArray(req.body?.items)
+        ? req.body.items
+        : req.body && typeof req.body === 'object' && Object.keys(req.body).length > 0
+          ? [req.body]
+          : [];
       if (rawList.length === 0) {
         return res.status(400).json({ error: 'No items provided' });
       }
@@ -169,12 +180,17 @@ function createLibraryRouter(sharedStore) {
         };
         await store.putJsonByKey(`library/${kind}/items/${id}.json`, record);
         saved.push(record);
+        savedCount += 1;
       }
-      invalidateKind(kind);
+      if (saved.length === 0) {
+        return res.status(400).json({ error: 'No valid items provided' });
+      }
       res.status(201).json({ ok: true, items: saved });
     } catch (err) {
       console.error(`[LIBRARY] Save ${kind} metadata error:`, err);
       res.status(500).json({ error: 'Failed to save item metadata' });
+    } finally {
+      if (savedCount > 0) invalidateKind(kind);
     }
   });
 

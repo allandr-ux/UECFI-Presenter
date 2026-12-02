@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -1547,8 +1548,8 @@ private fun ExactMainScreenWebView(
     }.distinct()
     if (urls.isNotEmpty()) {
       val js = urls.joinToString(" ") { imgUrl ->
-        val escaped = imgUrl.replace("\\", "\\\\").replace("'", "\\'")
-        "(new Image()).src = '$escaped';"
+        val quoted = org.json.JSONObject.quote(imgUrl)
+        "(new Image()).src = $quoted;"
       }
       wv.evaluateJavascript(js, null)
     }
@@ -1558,6 +1559,22 @@ private fun ExactMainScreenWebView(
     if (connectionStatus == ConnectionStatus.Connected && hadLoadError) {
       hadLoadError = false
       webViewRef?.loadUrl(url)
+    }
+  }
+
+  DisposableEffect(webViewGeneration) {
+    onDispose {
+      val wv = webViewRef
+      webViewRef = null
+      loadedInputUrl = null
+      if (wv != null) {
+        runCatching {
+          wv.stopLoading()
+          wv.removeJavascriptInterface("AndroidPresenterBridge")
+          (wv.parent as? ViewGroup)?.removeView(wv)
+          wv.destroy()
+        }
+      }
     }
   }
 

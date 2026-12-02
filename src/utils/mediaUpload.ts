@@ -63,6 +63,27 @@ export async function bundleLocalMediaForExport<T = ProgramItem[]>(
  * Restores any bundled `mediaAssets` from an imported JSON payload into the
  * local machine's media directory and remaps `uecfi-media://local/...` URLs.
  */
+function replaceExactStrings<T>(value: T, replacements: Map<string, string>): T {
+  if (typeof value === 'string') {
+    return (replacements.get(value) ?? value) as unknown as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => replaceExactStrings(item, replacements)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = replaceExactStrings(v, replacements);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+/**
+ * Restores any bundled media files onto the local machine's media store and rewrites
+ * `uecfi-media://local/...` URLs if their hash/path changed.
+ */
 export async function restoreBundledMediaOnImport<T = ProgramItem[]>(
   data: T,
   mediaAssets: unknown
@@ -72,23 +93,23 @@ export async function restoreBundledMediaOnImport<T = ProgramItem[]>(
   }
 
   const urlMap = new Map<string, string>();
-  for (const [fileName, b64] of Object.entries(mediaAssets as Record<string, unknown>)) {
+  for (const [rawName, b64] of Object.entries(mediaAssets as Record<string, unknown>)) {
     if (typeof b64 !== 'string' || !b64) continue;
+    const fileName = rawName.trim();
+    if (!fileName || fileName === '.' || fileName === '..' || !/^[a-zA-Z0-9._-]+$/.test(fileName)) {
+      continue;
+    }
     try {
       const bytes = base64ToUint8(b64);
       const saved = await window.presenterAPI.saveMediaFile(fileName, bytes);
-      urlMap.set(`uecfi-media://local/${fileName}`, saved.url);
+      if (`uecfi-media://local/${fileName}` !== saved.url) {
+        urlMap.set(`uecfi-media://local/${fileName}`, saved.url);
+      }
     } catch {
       // Skip malformed asset entry
     }
   }
 
   if (urlMap.size === 0) return data;
-  let serialized = JSON.stringify(data);
-  for (const [oldUrl, newUrl] of urlMap.entries()) {
-    if (oldUrl !== newUrl) {
-      serialized = serialized.replaceAll(oldUrl, newUrl);
-    }
-  }
-  return JSON.parse(serialized) as T;
+  return replaceExactStrings(data, urlMap);
 }

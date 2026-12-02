@@ -590,9 +590,11 @@ export const OperatorConsole: React.FC = () => {
   }, [chatOpen, chatMinimized]);
 
   useEffect(() => {
-    window.presenterAPI?.getChatHistory().then((history) => {
-      if (Array.isArray(history)) setChatMessages(history);
-    });
+    window.presenterAPI?.getChatHistory()
+      .then((history) => {
+        if (Array.isArray(history)) setChatMessages(history);
+      })
+      .catch((err) => console.warn('[OperatorConsole] Failed to load chat history:', err));
     const unsub = window.presenterAPI?.onChatMessage((msg) => {
       setChatMessages((prev) =>
         prev.some((m) => m.id === msg.id) ? prev : [...prev.slice(-199), msg]
@@ -886,10 +888,13 @@ export const OperatorConsole: React.FC = () => {
 
   // Load persisted Program playlists & Library (single storage) on startup
   useEffect(() => {
-    loadAppState().then((persisted) => {
-      if (persisted.programs.length > 0) {
-        setPrograms(persisted.programs);
-      }
+    let cancelled = false;
+    loadAppState()
+      .then((persisted) => {
+        if (cancelled) return;
+        if (persisted.programs.length > 0) {
+          setPrograms(persisted.programs);
+        }
       const activeProg =
         persisted.programs.find((p) => p.id === persisted.activeProgramId) ??
         persisted.programs[0];
@@ -913,7 +918,14 @@ export const OperatorConsole: React.FC = () => {
         setAttentionSlide(persisted.attentionSlide);
       }
       setStateLoaded(true);
-    });
+    })
+      .catch((err) => {
+        console.warn('[OperatorConsole] Failed to load app state:', err);
+        if (!cancelled) setStateLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Auto-save Program playlists & single-storage Library
@@ -1095,8 +1107,9 @@ export const OperatorConsole: React.FC = () => {
   // Load persisted participant network settings (Internet Relay + STUN/TURN)
   // Auto-generate a permanent UECFI-XXXXX Centro Code and default Access Code (1905) if not set.
   useEffect(() => {
-    window.presenterAPI?.getSecret('participant_network_settings').then((raw) => {
-      let parsed: Partial<ParticipantNetworkSettings> = {};
+    window.presenterAPI?.getSecret('participant_network_settings')
+      .then((raw) => {
+        let parsed: Partial<ParticipantNetworkSettings> = {};
       if (raw) {
         try {
           parsed = JSON.parse(raw) as Partial<ParticipantNetworkSettings>;
@@ -1118,7 +1131,8 @@ export const OperatorConsole: React.FC = () => {
         }
         return merged;
       });
-    });
+    })
+      .catch((err) => console.warn('[OperatorConsole] Failed to load participant settings:', err));
   }, []);
 
   const participantsRef = useRef<RemoteParticipant[]>(participants);
@@ -1541,7 +1555,15 @@ export const OperatorConsole: React.FC = () => {
 
     const receiver = new ScreenStreamReceiver({
       viewerId: 'screen:operator',
-      iceServers: buildIceServers(participantSettings),
+      iceServers: buildIceServers({
+        signalingRelayUrl: '',
+        onlineSessionCode: '',
+        onlinePin: '',
+        stunUrl: participantSettings.stunUrl,
+        turnUrl: participantSettings.turnUrl,
+        turnUsername: participantSettings.turnUsername,
+        turnCredential: participantSettings.turnCredential
+      }),
       sendSignal: dispatchSignalToRelayOrLan,
       getReturnMedia: (participantId) => {
         const cur = returnMediaStateRef.current;
@@ -1582,7 +1604,15 @@ export const OperatorConsole: React.FC = () => {
       }
       onlineBridgeRef.current.clear();
     };
-  }, [dispatchSignalToRelayOrLan, ensureBridgeForViewer, handleIncomingParticipantSignal, participantSettings]);
+  }, [
+    dispatchSignalToRelayOrLan,
+    ensureBridgeForViewer,
+    handleIncomingParticipantSignal,
+    participantSettings.stunUrl,
+    participantSettings.turnUrl,
+    participantSettings.turnUsername,
+    participantSettings.turnCredential
+  ]);
 
   // Subscribe Operator receiver to all connected participants (muted thumbnails)
   const participantIdsKey = participants.map((p) => p.id).join(',');
@@ -1612,6 +1642,9 @@ export const OperatorConsole: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [participantSettings.signalingRelayUrl]);
 
+  const programNameRef = useRef(program.name);
+  programNameRef.current = program.name;
+
   // Connect to uecfi-signaling server (e.g. wss://remote.uecfi.net/ws)
   useEffect(() => {
     const url = participantSettings.signalingRelayUrl.trim();
@@ -1626,6 +1659,7 @@ export const OperatorConsole: React.FC = () => {
     let disposed = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+    let hostToken: string | undefined;
 
     const connectRelay = () => {
       if (disposed) return;
@@ -1638,7 +1672,8 @@ export const OperatorConsole: React.FC = () => {
               type: 'join-host',
               roomId,
               secretKey,
-              hostName: program.name || 'UECFI Presenter'
+              ...(hostToken ? { hostToken } : {}),
+              hostName: programNameRef.current || 'UECFI Presenter'
             })
           );
           heartbeatTimer = setInterval(() => {
@@ -1651,6 +1686,7 @@ export const OperatorConsole: React.FC = () => {
           try {
             const msg = JSON.parse(event.data as string) as {
               type?: string;
+              hostToken?: string;
               guestId?: string;
               guestName?: string;
               centroOrPosition?: string;
@@ -1666,6 +1702,9 @@ export const OperatorConsole: React.FC = () => {
             };
 
             if (msg.type === 'host-joined' && Array.isArray(msg.guests)) {
+              if (typeof msg.hostToken === 'string' && msg.hostToken) {
+                hostToken = msg.hostToken;
+              }
               for (const g of msg.guests) {
                 onlineGuestsRef.current.add(g.guestId);
                 setParticipants((prev) =>
@@ -1805,7 +1844,6 @@ export const OperatorConsole: React.FC = () => {
     participantSettings.signalingRelayUrl,
     participantSettings.onlineSessionCode,
     participantSettings.onlinePin,
-    program.name,
     handleIncomingParticipantSignal
   ]);
 
@@ -2090,6 +2128,24 @@ export const OperatorConsole: React.FC = () => {
       cancelled = true;
     };
   }, [shouldCaptureMainRoomCamera, selectedOverflowCameraId, overflowAngles]);
+
+  // Stop all captured media streams and WebRTC broadcaster on unmount
+  useEffect(() => {
+    return () => {
+      returnAudioStreamRef.current?.getTracks().forEach((t) => t.stop());
+      returnAudioStreamRef.current = null;
+      whisperAudioStreamRef.current?.getTracks().forEach((t) => t.stop());
+      whisperAudioStreamRef.current = null;
+      mainRoomStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mainRoomStreamRef.current = null;
+      for (const stream of overflowAngleStreamsRef.current.values()) {
+        stream.getTracks().forEach((t) => t.stop());
+      }
+      overflowAngleStreamsRef.current.clear();
+      mainRoomBroadcasterRef.current?.dispose();
+      mainRoomBroadcasterRef.current = null;
+    };
+  }, []);
 
   const refreshDisplaysAndRemote = useCallback(async () => {
     if (!window.presenterAPI) return;

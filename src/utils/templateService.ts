@@ -119,9 +119,38 @@ export function resolveTemplateAssetUrl(
   assetPath: string | undefined,
 ): string | undefined {
   if (!assetPath) return undefined;
-  if (/^(https?:|data:|uecfi-media:)/i.test(assetPath)) return assetPath;
+  if (/^(https?:|uecfi-media:)/i.test(assetPath)) return assetPath;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(assetPath)) return assetPath;
+  if (/^data:/i.test(assetPath)) return undefined;
   const base = relayUrlToHttpBase(relayUrl);
   return `${base}${assetPath.startsWith('/') ? assetPath : `/${assetPath}`}`;
+}
+
+async function fetchWithTimeout(input: string, init?: RequestInit, timeoutMs = 20_000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function replaceExactStrings<T>(value: T, replacements: Map<string, string>): T {
+  if (typeof value === 'string') {
+    return (replacements.get(value) ?? value) as unknown as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => replaceExactStrings(item, replacements)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = replaceExactStrings(v, replacements);
+    }
+    return out as T;
+  }
+  return value;
 }
 
 /**
@@ -139,7 +168,7 @@ export async function uploadTemplateAsset(
   const body = bytes instanceof Uint8Array ? new Blob([bytes.slice()], { type: contentType }) : bytes;
   const qs = new URLSearchParams({ name: fileName });
   if (templateId) qs.set('templateId', templateId);
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${base}/api/templates/assets?${qs.toString()}`,
     {
       method: 'POST',
@@ -150,6 +179,7 @@ export async function uploadTemplateAsset(
       },
       body,
     },
+    30_000,
   );
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.url) {
@@ -203,6 +233,7 @@ export async function uploadSlideAssetsAndRewrite(
 
   if (urlSet.size === 0) return slide;
 
+  const replacements = new Map<string, string>();
   let idx = 0;
   for (const srcUrl of urlSet) {
     idx += 1;
@@ -210,7 +241,7 @@ export async function uploadSlideAssetsAndRewrite(
     if (srcUrl.startsWith('data:')) {
       blob = dataUrlToBlob(srcUrl);
     } else {
-      const res = await fetch(srcUrl);
+      const res = await fetchWithTimeout(srcUrl, undefined, 20_000);
       if (!res.ok) {
         throw new Error(`Could not read local asset for upload (${res.status}).`);
       }
@@ -231,9 +262,9 @@ export async function uploadSlideAssetsAndRewrite(
       blob.type || 'application/octet-stream',
       templateId,
     );
-    serialized = serialized.replaceAll(srcUrl, assetUrl);
+    replacements.set(srcUrl, assetUrl);
   }
-  return JSON.parse(serialized) as CommunityTemplateSlide;
+  return replacements.size > 0 ? replaceExactStrings(slide, replacements) : slide;
 }
 
 /**
@@ -246,27 +277,28 @@ export async function downloadTemplateAssetsAndRewrite(
   slide: CommunityTemplateSlide,
 ): Promise<CommunityTemplateSlide> {
   if (!window.presenterAPI?.saveMediaFile) return slide;
-  let serialized = JSON.stringify(slide);
+  const serialized = JSON.stringify(slide);
   const matches = serialized.matchAll(/\/api\/templates\/assets\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9._-]+)/g);
   const paths = new Map<string, string>();
   for (const m of matches) {
-    if (m[0] && m[2]) paths.set(m[0], m[2]);
+    if (m[0] && m[2] && m[2] !== '.' && m[2] !== '..') paths.set(m[0], m[2]);
   }
   if (paths.size === 0) return slide;
 
   const base = relayUrlToHttpBase(relayUrl);
+  const replacements = new Map<string, string>();
   for (const [assetPath, fileName] of paths.entries()) {
     try {
-      const res = await fetch(`${base}${assetPath}`);
+      const res = await fetchWithTimeout(`${base}${assetPath}`, undefined, 20_000);
       if (!res.ok) continue;
       const bytes = new Uint8Array(await res.arrayBuffer());
       const saved = await window.presenterAPI.saveMediaFile(fileName, bytes);
-      serialized = serialized.replaceAll(assetPath, saved.url);
+      replacements.set(assetPath, saved.url);
     } catch {
       // Skip unreachable asset
     }
   }
-  return JSON.parse(serialized) as CommunityTemplateSlide;
+  return replacements.size > 0 ? replaceExactStrings(slide, replacements) : slide;
 }
 
 /**

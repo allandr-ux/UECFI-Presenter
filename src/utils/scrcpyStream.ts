@@ -120,7 +120,11 @@ export async function openScrcpyCameraStream(
       }
       if (writer) {
         writer.write(frame).catch(() => {
-          // Ignore write errors on teardown
+          try {
+            frame.close();
+          } catch {
+            // Ignore
+          }
         });
       } else if (canvasFallback && canvasCtx) {
         if (
@@ -138,6 +142,7 @@ export async function openScrcpyCameraStream(
     },
     error: (err) => {
       console.warn('Scrcpy VideoDecoder error:', err);
+      cleanup();
     }
   });
 
@@ -203,11 +208,17 @@ export async function openScrcpyCameraStream(
     if (!decoderConfigured) {
       // If a keyframe arrives before config, fallback-configure with Baseline
       if (!isKeyFrame) return;
-      decoder.configure({
-        codec: extractAvcCodecFromAnnexB(payload),
-        optimizeForLatency: true
-      });
-      decoderConfigured = true;
+      try {
+        decoder.configure({
+          codec: extractAvcCodecFromAnnexB(payload),
+          optimizeForLatency: true
+        });
+        decoderConfigured = true;
+      } catch (err) {
+        console.warn('Failed fallback Scrcpy VideoDecoder configure:', err);
+        cleanup();
+        return;
+      }
     }
 
     if (!isKeyFrame && !seenKeyFrame) {

@@ -91,8 +91,11 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     viewModelScope.launch {
       while (true) {
         if (!userStopped && connectionStatus.value != ConnectionStatus.Connected) {
-          wsClient.reconnectIfNeeded()
-          performDiscovery(autoConnect = true)
+          // Only run periodic UDP discovery when no server address is configured;
+          // PresenterWsClient handles exponential-backoff reconnects for configured servers.
+          if (_serverInput.value.isBlank()) {
+            performDiscovery(autoConnect = true)
+          }
         }
         delay(AUTO_SCAN_INTERVAL_MS)
       }
@@ -117,9 +120,12 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
   fun connect() {
     userStopped = false
     val trimmed = _serverInput.value.trim()
+    val sanitizedForPrefs = trimmed.replace(Regex("""([?&])pin=[^&]*(&?)""")) { match ->
+      if (match.groupValues[1] == "?" && match.groupValues[2] == "&") "?" else ""
+    }.trimEnd('?', '&')
     val pin = _pinInput.value.trim()
     prefs.edit()
-      .putString(KEY_SERVER_URL, trimmed)
+      .putString(KEY_SERVER_URL, sanitizedForPrefs)
       .putString(KEY_REMOTE_PIN, pin)
       .apply()
     wsClient.connect(trimmed, pin, prefs.getString(KEY_DEVICE_TOKEN, null))
@@ -148,12 +154,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         connectionStatus.value != ConnectionStatus.Connected
       ) {
         val currentInput = _serverInput.value.trim()
-        val matching = servers.firstOrNull { "${it.host}:${it.wsPort}" == currentInput }
-        val target = matching ?: if (currentInput.isBlank() ||
-          connectionStatus.value == ConnectionStatus.Error ||
-          connectionStatus.value == ConnectionStatus.Disconnected ||
-          servers.size == 1
-        ) {
+        val matching = servers.firstOrNull { "${it.host}:${it.wsPort}" == currentInput || it.host == currentInput }
+        val target = matching ?: if (currentInput.isBlank()) {
           servers.first()
         } else {
           null

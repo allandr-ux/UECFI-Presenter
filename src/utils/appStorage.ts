@@ -26,8 +26,12 @@ export interface PersistedAppState {
   attentionSlide?: ProgramItem | null;
 }
 
+let cachedDbPromise: Promise<IDBDatabase> | null = null;
+let lastLoadFailed = false;
+
 function openAppDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (cachedDbPromise) return cachedDbPromise;
+  cachedDbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -35,9 +39,20 @@ function openAppDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        cachedDbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      cachedDbPromise = null;
+      reject(req.error);
+    };
   });
+  return cachedDbPromise;
 }
 
 function defaultState(): PersistedAppState {
@@ -73,6 +88,7 @@ export async function loadAppState(): Promise<PersistedAppState> {
       req.onsuccess = () => resolve(req.result as Record<string, unknown> | undefined);
       req.onerror = () => reject(req.error);
     });
+    lastLoadFailed = false;
 
     if (raw && Array.isArray(raw.programs) && raw.programs.length > 0 && Array.isArray(raw.library)) {
       const allLib = raw.library as ProgramItem[];
@@ -127,14 +143,20 @@ export async function loadAppState(): Promise<PersistedAppState> {
         attentionSlide: (raw.attentionSlide as ProgramItem | null | undefined) ?? null
       };
     }
-  } catch {
-    // Fall back to defaults
+  } catch (err) {
+    // Prevent subsequent auto-saves from overwriting persisted user data after a transient IDB read failure
+    lastLoadFailed = true;
+    console.error('[appStorage] Failed to load app state from IndexedDB:', err);
   }
 
   return defaultState();
 }
 
 export async function saveAppState(state: Omit<PersistedAppState, 'id'>): Promise<void> {
+  if (lastLoadFailed) {
+    console.warn('[appStorage] Skipping saveAppState because initial load failed.');
+    return;
+  }
   try {
     const db = await openAppDb();
     await new Promise<void>((resolve, reject) => {
@@ -144,8 +166,8 @@ export async function saveAppState(state: Omit<PersistedAppState, 'id'>): Promis
       req.onsuccess = () => resolve();
       req.onerror = () => reject(req.error);
     });
-  } catch {
-    // Ignore storage errors gracefully
+  } catch (err) {
+    console.error('[appStorage] Failed to save app state:', err);
   }
 }
 
