@@ -92,29 +92,48 @@ export async function pingSignalingHealth(relayUrl?: string): Promise<boolean> {
 }
 
 /**
+ * Executes a cloud API request against the configured/last-working base URL and
+ * automatically falls back to `DEFAULT_HTTP_BASE` if a custom URL fails or returns !ok.
+ */
+async function fetchWithCloudFallback(
+  relayUrl: string | undefined,
+  apiPath: string,
+  init?: RequestInit,
+  timeoutMs = 25_000,
+): Promise<Response> {
+  const base = lastWorkingHttpBase || relayUrlToHttpBase(relayUrl);
+  let usedBase = base;
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(`${base}${apiPath}`, init, timeoutMs);
+    if (!res.ok && base !== DEFAULT_HTTP_BASE) {
+      usedBase = DEFAULT_HTTP_BASE;
+      res = await fetchWithTimeout(`${DEFAULT_HTTP_BASE}${apiPath}`, init, timeoutMs);
+    }
+  } catch (err) {
+    if (base === DEFAULT_HTTP_BASE) throw err;
+    usedBase = DEFAULT_HTTP_BASE;
+    res = await fetchWithTimeout(`${DEFAULT_HTTP_BASE}${apiPath}`, init, timeoutMs);
+  }
+  if (res.ok) {
+    lastWorkingHttpBase = usedBase;
+  }
+  return res;
+}
+
+/**
  * Fetches approved community templates from the signaling server.
  */
 export async function fetchApprovedTemplates(
   relayUrl?: string,
 ): Promise<{ templates: CommunityTemplate[]; storageMode?: string }> {
-  const base = relayUrlToHttpBase(relayUrl);
-  let usedBase = base;
-  let res: Response;
-  try {
-    res = await fetchWithTimeout(`${base}/api/templates`, { method: 'GET', cache: 'no-store' });
-    if (!res.ok && base !== DEFAULT_HTTP_BASE) {
-      usedBase = DEFAULT_HTTP_BASE;
-      res = await fetchWithTimeout(`${DEFAULT_HTTP_BASE}/api/templates`, { method: 'GET', cache: 'no-store' });
-    }
-  } catch (err) {
-    if (base === DEFAULT_HTTP_BASE) throw err;
-    usedBase = DEFAULT_HTTP_BASE;
-    res = await fetchWithTimeout(`${DEFAULT_HTTP_BASE}/api/templates`, { method: 'GET', cache: 'no-store' });
-  }
+  const res = await fetchWithCloudFallback(relayUrl, '/api/templates', {
+    method: 'GET',
+    cache: 'no-store',
+  });
   if (!res.ok) {
     throw new Error(`Failed to fetch templates (${res.status})`);
   }
-  lastWorkingHttpBase = usedBase;
   const data = await res.json();
   return {
     templates: Array.isArray(data?.templates) ? data.templates : [],
@@ -237,12 +256,12 @@ export async function uploadTemplateAsset(
   contentType = 'application/octet-stream',
   templateId?: string,
 ): Promise<string> {
-  const base = relayUrlToHttpBase(relayUrl);
   const body = bytes instanceof Uint8Array ? new Blob([bytes.slice()], { type: contentType }) : bytes;
   const qs = new URLSearchParams({ name: fileName });
   if (templateId) qs.set('templateId', templateId);
-  const res = await fetchWithTimeout(
-    `${base}/api/templates/assets?${qs.toString()}`,
+  const res = await fetchWithCloudFallback(
+    relayUrl,
+    `/api/templates/assets?${qs.toString()}`,
     {
       method: 'POST',
       headers: {
@@ -381,8 +400,7 @@ export async function submitCommunityTemplate(
   relayUrl: string | undefined,
   payload: SubmitTemplatePayload,
 ): Promise<{ ok: boolean; id: string; status: string }> {
-  const base = relayUrlToHttpBase(relayUrl);
-  const res = await fetchWithTimeout(`${base}/api/templates`, {
+  const res = await fetchWithCloudFallback(relayUrl, '/api/templates', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -516,24 +534,13 @@ export async function fetchCloudLibrary(
   relayUrl: string | undefined,
   kind: LibraryKind,
 ): Promise<CloudLibraryItem[]> {
-  const base = relayUrlToHttpBase(relayUrl);
-  let usedBase = base;
-  let res: Response;
-  try {
-    res = await fetchWithTimeout(`${base}/api/library/${kind}`, { method: 'GET', cache: 'no-store' });
-    if (!res.ok && base !== DEFAULT_HTTP_BASE) {
-      usedBase = DEFAULT_HTTP_BASE;
-      res = await fetchWithTimeout(`${DEFAULT_HTTP_BASE}/api/library/${kind}`, { method: 'GET', cache: 'no-store' });
-    }
-  } catch (err) {
-    if (base === DEFAULT_HTTP_BASE) throw err;
-    usedBase = DEFAULT_HTTP_BASE;
-    res = await fetchWithTimeout(`${DEFAULT_HTTP_BASE}/api/library/${kind}`, { method: 'GET', cache: 'no-store' });
-  }
+  const res = await fetchWithCloudFallback(relayUrl, `/api/library/${kind}`, {
+    method: 'GET',
+    cache: 'no-store',
+  });
   if (!res.ok) {
     throw new Error(`Failed to load ${kind} (${res.status})`);
   }
-  lastWorkingHttpBase = usedBase;
   const data = await res.json();
   return Array.isArray(data?.items) ? data.items : [];
 }
