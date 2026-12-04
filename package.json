@@ -59,6 +59,7 @@
     "@iconify-json/lucide": "^1.2.159",
     "@iconify-json/mdi": "^1.2.3",
     "clsx": "^2.1.1",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.511.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
@@ -91,6 +92,13 @@
     "directories": {
       "output": "release"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "allandr-ux",
+        "repo": "UECFI-Presenter"
+      }
+    ],
     "files": [
       "dist/**/*",
       "dist-electron/**/*"

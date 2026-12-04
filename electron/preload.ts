@@ -14,6 +14,7 @@ import type {
   ScrcpyStartCameraResult,
   ScrcpyStatus,
   ScrcpyWirelessResult,
+  UpdateStatus,
   WhitelistedDevice
 } from '../shared/types';
 
@@ -101,6 +102,14 @@ contextBridge.exposeInMainWorld('presenterAPI', {
   setSignalingRelayUrl: (url: string): void => {
     ipcRenderer.send('signaling:setRelayUrl', url);
   },
+  fetchCloudUrl: (payload: {
+    url: string;
+    method?: string;
+    headers?: Record<string, string>;
+    body?: Uint8Array | string;
+    timeoutMs?: number;
+  }): Promise<{ ok: boolean; status: number; statusText: string; data: Uint8Array }> =>
+    ipcRenderer.invoke('cloud:fetch', payload),
   onRemoteClientCount: (callback: (count: number) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, count: number) => callback(count);
     ipcRenderer.on('remote:clientCount', handler);
@@ -148,5 +157,14 @@ contextBridge.exposeInMainWorld('presenterAPI', {
   scrcpyGetQrPairingStatus: (sessionId: string): Promise<ScrcpyQrPairStatus> =>
     ipcRenderer.invoke('scrcpy:getQrPairingStatus', sessionId),
   scrcpyCancelQrPairing: (sessionId: string): Promise<void> =>
-    ipcRenderer.invoke('scrcpy:cancelQrPairing', sessionId)
+    ipcRenderer.invoke('scrcpy:cancelQrPairing', sessionId),
+  getUpdateStatus: (): Promise<UpdateStatus> => ipcRenderer.invoke('updater:status'),
+  checkForUpdates: (): Promise<UpdateStatus> => ipcRenderer.invoke('updater:check'),
+  downloadUpdate: (): Promise<UpdateStatus> => ipcRenderer.invoke('updater:download'),
+  installUpdate: (): Promise<void> => ipcRenderer.invoke('updater:install'),
+  onUpdateStatus: (callback: (status: UpdateStatus) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, status: UpdateStatus) => callback(status);
+    ipcRenderer.on('updater:statusChanged', handler);
+    return () => ipcRenderer.removeListener('updater:statusChanged', handler);
+  }
 });

@@ -1,4 +1,5 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, net, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -9,6 +10,7 @@ import type {
   ParticipantSignalMessage,
   RemoteConnectionInfo,
   ScrcpyStartCameraOptions,
+  UpdateStatus,
   WhitelistedDevice
 } from '../shared/types';
 import { LocalRemoteServer, MIME_TYPES } from './server';
@@ -17,6 +19,16 @@ import { ScrcpyManager } from './scrcpy';
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'uecfi-media',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true
+    }
+  },
+  {
+    scheme: 'uecfi-cloud',
     privileges: {
       standard: true,
       secure: true,
@@ -39,6 +51,87 @@ let remoteServer: LocalRemoteServer | null = null;
 let scrcpyManager: ScrcpyManager | null = null;
 let signalingRelayUrl = 'wss://remote.uecfi.net/ws';
 let signalingPingTimer: NodeJS.Timeout | null = null;
+let updateStatus: UpdateStatus = {
+  status: 'idle',
+  currentVersion: app.getVersion()
+};
+
+function setUpdateStatus(next: Partial<UpdateStatus>) {
+  updateStatus = {
+    ...updateStatus,
+    ...next,
+    currentVersion: app.getVersion()
+  };
+  if (operatorWindow && !operatorWindow.isDestroyed()) {
+    operatorWindow.webContents.send('updater:statusChanged', updateStatus);
+  }
+}
+
+function setupAutoUpdater() {
+  // Never auto-download or auto-restart mid-service; let the operator trigger download & install.
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on('checking-for-update', () => {
+    setUpdateStatus({ status: 'checking', message: undefined });
+  });
+  autoUpdater.on('update-available', (info) => {
+    setUpdateStatus({
+      status: 'available',
+      version: info.version,
+      percent: undefined,
+      message: `Version ${info.version} is available.`
+    });
+  });
+  autoUpdater.on('update-not-available', () => {
+    setUpdateStatus({
+      status: 'not-available',
+      version: undefined,
+      percent: undefined,
+      message: 'You are on the latest version.'
+    });
+  });
+  autoUpdater.on('download-progress', (progress) => {
+    setUpdateStatus({
+      status: 'downloading',
+      percent: Math.round(progress.percent),
+      message: `Downloading update (${Math.round(progress.percent)}%)…`
+    });
+  });
+  autoUpdater.on('update-downloaded', (info) => {
+    setUpdateStatus({
+      status: 'downloaded',
+      version: info.version,
+      percent: 100,
+      message: `Version ${info.version} is ready to install.`
+    });
+  });
+  autoUpdater.on('error', (err) => {
+    setUpdateStatus({
+      status: 'error',
+      message: err?.message || 'Failed to check for updates.'
+    });
+  });
+}
+
+async function checkForAppUpdates(): Promise<UpdateStatus> {
+  if (!app.isPackaged) {
+    setUpdateStatus({
+      status: 'not-available',
+      message: 'Auto-update checks run in packaged builds.'
+    });
+    return updateStatus;
+  }
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (err) {
+    setUpdateStatus({
+      status: 'error',
+      message: err instanceof Error ? err.message : 'Failed to check for updates.'
+    });
+  }
+  return updateStatus;
+}
 let remoteInfo: RemoteConnectionInfo = {
   localUrl: 'http://127.0.0.1:4850/?view=remote',
   wsUrl: 'ws://127.0.0.1:4850',
@@ -687,6 +780,56 @@ function registerIpcHandlers() {
     }
   });
 
+  // Main-process cloud fetch proxy so packaged file:// renderers bypass Origin/CORS quirks
+  ipcMain.handle(
+    'cloud:fetch',
+    async (
+      _event,
+      payload: {
+        url: string;
+        method?: string;
+        headers?: Record<string, string>;
+        body?: Uint8Array | string;
+        timeoutMs?: number;
+      }
+    ): Promise<{ ok: boolean; status: number; statusText: string; data: Uint8Array }> => {
+      const targetUrl = typeof payload?.url === 'string' ? payload.url.trim() : '';
+      let parsed: URL;
+      try {
+        parsed = new URL(targetUrl);
+      } catch {
+        throw new Error('Invalid cloud request URL');
+      }
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        throw new Error('Unsupported cloud request protocol');
+      }
+      const timeoutMs =
+        typeof payload?.timeoutMs === 'number' && payload.timeoutMs > 0
+          ? Math.min(payload.timeoutMs, 60_000)
+          : 25_000;
+      const bodyInit =
+        payload?.body instanceof Uint8Array
+          ? Buffer.from(payload.body)
+          : typeof payload?.body === 'string'
+            ? payload.body
+            : undefined;
+      const res = await net.fetch(parsed.toString(), {
+        method: payload?.method || 'GET',
+        headers: payload?.headers,
+        body: bodyInit,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      const buf = new Uint8Array(await res.arrayBuffer());
+      return {
+        ok: res.ok,
+        status: res.status,
+        statusText: res.statusText,
+        data: buf
+      };
+    }
+  );
+
   // Scrcpy / ADB Android camera integration
   ipcMain.handle('scrcpy:status', () => {
     if (!scrcpyManager) scrcpyManager = new ScrcpyManager();
@@ -731,6 +874,34 @@ function registerIpcHandlers() {
   ipcMain.handle('scrcpy:cancelQrPairing', (_event, sessionId: string) => {
     scrcpyManager?.cancelQrPairing(sessionId);
   });
+
+  // In-app auto-updater IPC handlers
+  ipcMain.handle('updater:status', (): UpdateStatus => updateStatus);
+
+  ipcMain.handle('updater:check', (): Promise<UpdateStatus> => {
+    return checkForAppUpdates();
+  });
+
+  ipcMain.handle('updater:download', async (): Promise<UpdateStatus> => {
+    if (!app.isPackaged) return updateStatus;
+    try {
+      setUpdateStatus({ status: 'downloading', percent: 0, message: 'Starting download…' });
+      await autoUpdater.downloadUpdate();
+    } catch (err) {
+      setUpdateStatus({
+        status: 'error',
+        message: err instanceof Error ? err.message : 'Update download failed.'
+      });
+    }
+    return updateStatus;
+  });
+
+  ipcMain.handle('updater:install', () => {
+    if (!app.isPackaged) return;
+    setImmediate(() => {
+      autoUpdater.quitAndInstall(false, true);
+    });
+  });
 }
 
 if (gotSingleInstanceLock) {
@@ -757,6 +928,7 @@ app.whenReady().then(async () => {
     label: 'UECFI Presenter',
     submenu: [
       { label: 'About UECFI Presenter', click: () => openAboutWindow() },
+      { label: 'Check for Updates…', click: () => void checkForAppUpdates() },
       { type: 'separator' },
       { role: 'services' },
       { type: 'separator' },
@@ -781,7 +953,10 @@ app.whenReady().then(async () => {
       };
   const winHelpMenuTemplate: Electron.MenuItemConstructorOptions = {
     label: 'Help',
-    submenu: [{ label: 'About UECFI Presenter', click: () => openAboutWindow() }]
+    submenu: [
+      { label: 'About UECFI Presenter', click: () => openAboutWindow() },
+      { label: 'Check for Updates…', click: () => void checkForAppUpdates() }
+    ]
   };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -866,14 +1041,36 @@ app.whenReady().then(async () => {
     }
   });
 
+  // Proxy cloud thumbnails/audio through main-process net.fetch so packaged file:// renderers load them reliably
+  protocol.handle('uecfi-cloud', async (request) => {
+    try {
+      const reqUrl = new URL(request.url);
+      const target = reqUrl.searchParams.get('url') || '';
+      const parsed = new URL(target);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return new Response('Bad Request', { status: 400 });
+      }
+      const headers: Record<string, string> = {};
+      const range = request.headers.get('range');
+      if (range) headers['range'] = range;
+      return await net.fetch(parsed.toString(), {
+        method: request.method || 'GET',
+        headers,
+        signal: AbortSignal.timeout(25_000)
+      });
+    } catch {
+      return new Response('Bad Gateway', { status: 502 });
+    }
+  });
+
   registerIpcHandlers();
 
   const cspDirectives = [
     "default-src 'self'",
     isDev ? "script-src 'self' 'unsafe-inline' http://localhost:5173" : "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' uecfi-media: data: blob: http://127.0.0.1:* https:",
-    "media-src 'self' uecfi-media: blob: mediastream: http://127.0.0.1:*",
+    "img-src 'self' uecfi-media: uecfi-cloud: data: blob: http://127.0.0.1:* https:",
+    "media-src 'self' uecfi-media: uecfi-cloud: blob: mediastream: http://127.0.0.1:* https:",
     "font-src 'self' data: https://fonts.gstatic.com",
     [
       "connect-src 'self'",
@@ -882,6 +1079,7 @@ app.whenReady().then(async () => {
       'data:',
       'blob:',
       'uecfi-media:',
+      'uecfi-cloud:',
       'http://127.0.0.1:*',
       'https://generativelanguage.googleapis.com',
       'https://api.groq.com',
@@ -1015,6 +1213,14 @@ app.whenReady().then(async () => {
   }
   startSignalingHealthPing();
 
+  if (app.isPackaged) {
+    setupAutoUpdater();
+    const updateCheckTimer = setTimeout(() => {
+      void checkForAppUpdates();
+    }, 6000);
+    if (updateCheckTimer.unref) updateCheckTimer.unref();
+  }
+
   createOperatorWindow();
 
   app.on('activate', () => {
@@ -1039,6 +1245,14 @@ app.whenReady().then(async () => {
     // Fall back to default signalingRelayUrl
   }
   startSignalingHealthPing();
+
+  if (app.isPackaged) {
+    setupAutoUpdater();
+    const updateCheckTimer = setTimeout(() => {
+      void checkForAppUpdates();
+    }, 6000);
+    if (updateCheckTimer.unref) updateCheckTimer.unref();
+  }
 
   createOperatorWindow();
     }

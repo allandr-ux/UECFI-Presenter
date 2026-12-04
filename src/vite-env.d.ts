@@ -14,6 +14,7 @@ import type {
   ScrcpyStartCameraResult,
   ScrcpyStatus,
   ScrcpyWirelessResult,
+  UpdateStatus,
   WhitelistedDevice
 } from '../shared/types';
 
@@ -62,6 +63,13 @@ export interface PresenterAPI {
   }) => Promise<string | null>;
   copyText?: (text: string) => Promise<boolean>;
   setSignalingRelayUrl?: (url: string) => void;
+  fetchCloudUrl?: (payload: {
+    url: string;
+    method?: string;
+    headers?: Record<string, string>;
+    body?: Uint8Array | string;
+    timeoutMs?: number;
+  }) => Promise<{ ok: boolean; status: number; statusText: string; data: Uint8Array }>;
   onRemoteClientCount: (callback: (count: number) => void) => () => void;
   onRemoteCommand: (callback: (cmd: RemoteCommandMessage) => void) => () => void;
   sendParticipantSignal: (msg: ParticipantSignalMessage) => void;
@@ -78,6 +86,11 @@ export interface PresenterAPI {
   scrcpyStartQrPairing: () => Promise<ScrcpyQrPairSession>;
   scrcpyGetQrPairingStatus: (sessionId: string) => Promise<ScrcpyQrPairStatus>;
   scrcpyCancelQrPairing: (sessionId: string) => Promise<void>;
+  getUpdateStatus?: () => Promise<UpdateStatus>;
+  checkForUpdates?: () => Promise<UpdateStatus>;
+  downloadUpdate?: () => Promise<UpdateStatus>;
+  installUpdate?: () => Promise<void>;
+  onUpdateStatus?: (callback: (status: UpdateStatus) => void) => () => void;
 }
 
 declare global {

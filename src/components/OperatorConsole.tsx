@@ -81,7 +81,8 @@ import type {
   RemoteCommandMessage,
   RemoteConnectionInfo,
   RemoteParticipant,
-  RemoteReturnFeedConfig
+  RemoteReturnFeedConfig,
+  UpdateStatus
 } from '../../shared/types';
 import { useTerminology } from '../hooks/useTerminology';
 import { INITIAL_PROGRAM, SAMPLE_LIBRARY_ITEMS } from '../data/sampleData';
@@ -125,164 +126,21 @@ import { parseBibleXml } from '../utils/bibleXmlParser';
 import { readTextFileWithEncoding } from '../utils/textEncoding';
 import uecfiLogoTiny from '../assets/uecfi-logo-tiny.png';
 
-const BIBLE_IMPORT_PROMPT_DISMISSED_KEY = 'uecfi_bible_import_prompt_dismissed_v1';
-
-function getTypeIcon(type: ContentType) {
-  switch (type) {
-    case 'song':
-      return <Music size={14} />;
-    case 'verse':
-      return <BookOpen size={14} />;
-    case 'slide':
-      return <Presentation size={14} />;
-    case 'programItem':
-      return <FileText size={14} />;
-  }
-}
-
-/**
- * Hidden audio element used for LIVE remote participant output (System Default)
- * and operator "Listen" monitoring (routable to a specific output device like headphones via setSinkId).
- */
-const ParticipantMonitorAudio: React.FC<{
-  stream?: MediaStream;
-  muted: boolean;
-  sinkId?: string;
-}> = ({ stream, muted, sinkId }) => {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  useEffect(() => {
-    const el = audioRef.current as (HTMLAudioElement & {
-      setSinkId?: (deviceId: string) => Promise<void>;
-    }) | null;
-    if (!el) return;
-
-    let cancelled = false;
-
-    const configureAndPlay = async () => {
-      // Wrap only audio tracks in a dedicated MediaStream so Chromium/macOS
-      // routes this <audio> element independently from muted <video> previews.
-      const audioTracks = stream?.getAudioTracks() ?? [];
-      const audioOnlyStream = audioTracks.length > 0 ? new MediaStream(audioTracks) : null;
-      el.srcObject = audioOnlyStream;
-      el.muted = muted;
-
-      if (typeof el.setSinkId === 'function') {
-        try {
-          await el.setSinkId(sinkId || 'default');
-        } catch (err) {
-          console.warn('[Audio] setSinkId failed for device:', sinkId || 'default', err);
-        }
-      }
-
-      if (!cancelled && audioOnlyStream && !muted) {
-        el.play().catch(() => {});
-      }
-    };
-
-    void configureAndPlay();
-    return () => {
-      cancelled = true;
-    };
-  }, [stream, muted, sinkId]);
-
-  return <audio ref={audioRef} autoPlay playsInline muted={muted} style={{ display: 'none' }} />;
-};
-
-function generateCentroCode(): string {
-  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  let suffix = '';
-  for (let i = 0; i < 5; i++) {
-    suffix += letters[Math.floor(Math.random() * letters.length)];
-  }
-  return `UECFI-${suffix}`;
-}
-
-const DEFAULT_ATTENTION_SLIDE: ProgramItem = {
-  id: 'attention-slide-default',
-  title: 'Attention Screen',
-  subtitle: 'Attention',
-  type: 'slide',
-  themeBackground: 'radial-gradient(circle at center, #272013 0%, #090d16 100%)',
-  blocks: [
-    {
-      id: 'attention-block-silence',
-      label: 'Silence & Focus',
-      lines: ['PLEASE KEEP SILENT', 'Let us observe silence and focus on the service'],
-      canvasElements: [
-        {
-          id: 'attention-silence-title',
-          kind: 'text',
-          x: 8,
-          y: 34,
-          width: 84,
-          height: 18,
-          zIndex: 1,
-          anchor: 'center',
-          text: 'PLEASE KEEP SILENT',
-          fontSize: 72,
-          fontWeight: '800',
-          color: '#fef3c7',
-          letterSpacing: 0.06,
-          textAlign: 'center'
-        },
-        {
-          id: 'attention-silence-sub',
-          kind: 'text',
-          x: 12,
-          y: 54,
-          width: 76,
-          height: 14,
-          zIndex: 1,
-          anchor: 'center',
-          text: 'Let us observe silence and focus on the service',
-          fontSize: 34,
-          fontWeight: '600',
-          color: '#fde68a',
-          textAlign: 'center'
-        }
-      ]
-    },
-    {
-      id: 'attention-block-vehicle',
-      label: 'Vehicle Notice',
-      lines: ['VEHICLE NOTICE', 'Attention: Please check your parked vehicle'],
-      canvasElements: [
-        {
-          id: 'attention-vehicle-title',
-          kind: 'text',
-          x: 8,
-          y: 34,
-          width: 84,
-          height: 18,
-          zIndex: 1,
-          anchor: 'center',
-          text: 'VEHICLE NOTICE',
-          fontSize: 72,
-          fontWeight: '800',
-          color: '#fef3c7',
-          letterSpacing: 0.06,
-          textAlign: 'center'
-        },
-        {
-          id: 'attention-vehicle-sub',
-          kind: 'text',
-          x: 12,
-          y: 54,
-          width: 76,
-          height: 14,
-          zIndex: 1,
-          anchor: 'center',
-          text: 'Attention: Please check your parked vehicle',
-          fontSize: 34,
-          fontWeight: '600',
-          color: '#fde68a',
-          textAlign: 'center'
-        }
-      ]
-    }
-  ]
-};
+import {
+  BIBLE_IMPORT_PROMPT_DISMISSED_KEY,
+  getTypeIcon,
+  ParticipantMonitorAudio,
+  generateCentroCode,
+  DEFAULT_ATTENTION_SLIDE,
+  POPUP_MENU_CLS,
+  MENU_ITEM_BTN_CLS,
+  CREATE_BTN_CLS,
+  miniIconBtnCls,
+  COL_DIVIDER_CLS,
+  PANEL_HEADER_CLS,
+  toolbarBtnCls
+} from "./operator/operatorUtils";
+import { OperatorChatDrawer } from "./operator/OperatorChatDrawer";
 
 export const OperatorConsole: React.FC = () => {
   const t = useTerminology();
@@ -573,8 +431,15 @@ export const OperatorConsole: React.FC = () => {
   const [chatMessages, setChatMessages] = useState<OperatorChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const chatVisibleRef = useRef(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    window.presenterAPI?.getUpdateStatus?.().then(setUpdateStatus).catch(() => {});
+    const unsub = window.presenterAPI?.onUpdateStatus?.(setUpdateStatus);
+    return () => unsub?.();
+  }, []);
 
   useEffect(() => {
     const isVisible = chatOpen && !chatMinimized;
@@ -3947,6 +3812,39 @@ export const OperatorConsole: React.FC = () => {
             )}
           </button>
 
+          {updateStatus &&
+            (updateStatus.status === 'available' ||
+              updateStatus.status === 'downloading' ||
+              updateStatus.status === 'downloaded') && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (updateStatus.status === 'available') {
+                    void window.presenterAPI?.downloadUpdate?.();
+                  } else if (updateStatus.status === 'downloaded') {
+                    void window.presenterAPI?.installUpdate?.();
+                  }
+                }}
+                disabled={updateStatus.status === 'downloading'}
+                title={updateStatus.message || 'App Update'}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-lg border-0 px-2.5 py-[7px] text-[0.78rem] font-bold text-white transition-colors',
+                  updateStatus.status === 'downloaded'
+                    ? 'bg-emerald-600 hover:bg-emerald-500'
+                    : 'bg-blue-600 hover:bg-blue-500 disabled:opacity-75'
+                )}
+              >
+                <Download size={14} />
+                <span>
+                  {updateStatus.status === 'downloaded'
+                    ? 'Restart to Update'
+                    : updateStatus.status === 'downloading'
+                      ? `Updating ${updateStatus.percent ?? 0}%`
+                      : `Update v${updateStatus.version}`}
+                </span>
+              </button>
+            )}
+
           <button
             type="button"
             onClick={handleToggleOverflowScreen}
@@ -4776,6 +4674,7 @@ export const OperatorConsole: React.FC = () => {
               onClose={() => setCenterMode('grid')}
               displays={displays}
               remoteInfo={remoteInfo}
+              updateStatus={updateStatus}
               participantSettings={participantSettings}
               onSaveParticipantSettings={(next) => {
                 setParticipantSettings(next);
@@ -5035,6 +4934,7 @@ export const OperatorConsole: React.FC = () => {
                       <CanvasSlideStage
                         elements={block.canvasElements}
                         background={
+                          block.background ||
                           selectedItem.themeBackground ||
                           'linear-gradient(135deg, #090d16 0%, #1e293b 100%)'
                         }
@@ -6316,150 +6216,18 @@ export const OperatorConsole: React.FC = () => {
         </aside>
       </div>
 
-      {chatOpen && (
-        <div
-          className={cn(
-            'fixed right-4 bottom-0 z-50 flex flex-col overflow-hidden rounded-t-xl border border-b-0 border-subtle bg-panel shadow-2xl transition-all',
-            chatMinimized ? 'w-[280px]' : 'w-[340px]'
-          )}
-        >
-          {/* Facebook-style clickable header: click to minimize/expand */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => setChatMinimized((m) => !m)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setChatMinimized((m) => !m);
-              }
-            }}
-            className="flex cursor-pointer items-center justify-between border-b border-subtle bg-panel-elevated px-3.5 py-2.5 select-none hover:bg-hover/50"
-          >
-            <div className="flex items-center gap-2">
-              <span
-                className={cn(
-                  'h-2 w-2 rounded-full',
-                  (remoteInfo?.connectedClients ?? 0) > 0 ? 'bg-emerald-400' : 'bg-slate-500'
-                )}
-              />
-              <MessageSquare size={15} className="text-blue-400" />
-              <span className="text-[0.82rem] font-bold text-text-primary">Tablet Chat</span>
-              {unreadChatCount > 0 && (
-                <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-blue-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                  {unreadChatCount}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                onClick={() => setChatMinimized((m) => !m)}
-                className="rounded-md border-0 bg-transparent p-1 text-text-secondary transition-colors hover:bg-hover hover:text-text-primary"
-                title={chatMinimized ? 'Expand chat' : 'Minimize chat'}
-                aria-label={chatMinimized ? 'Expand chat' : 'Minimize chat'}
-              >
-                <ChevronDown
-                  size={15}
-                  className={cn('transition-transform', chatMinimized && 'rotate-180')}
-                />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setChatOpen(false);
-                  setChatMinimized(false);
-                }}
-                className="rounded-md border-0 bg-transparent p-1 text-text-secondary transition-colors hover:bg-hover hover:text-text-primary"
-                title="Close chat"
-                aria-label="Close chat"
-              >
-                <X size={15} />
-              </button>
-            </div>
-          </div>
-
-          {!chatMinimized && (
-            <>
-              <div
-                ref={chatScrollRef}
-                className="h-[340px] space-y-2.5 overflow-y-auto p-3.5"
-              >
-                {chatMessages.length === 0 ? (
-                  <div className="flex h-full items-center justify-center text-center text-xs text-text-muted">
-                    No messages yet. Send a message to the Android tablet below.
-                  </div>
-                ) : (
-                  chatMessages.map((msg) => {
-                    const isDesktop = msg.sender === 'desktop';
-                    const timeStr = new Date(msg.timestamp).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    });
-                    return (
-                      <div
-                        key={msg.id}
-                        className={cn(
-                          'flex flex-col',
-                          isDesktop ? 'items-end' : 'items-start'
-                        )}
-                      >
-                        <div
-                          className={cn(
-                            'max-w-[82%] rounded-2xl px-3 py-1.5 text-[0.82rem]',
-                            isDesktop
-                              ? 'bg-blue-600 text-white'
-                              : 'border border-subtle bg-panel-elevated text-text-primary'
-                          )}
-                        >
-                          {!isDesktop && (
-                            <div className="mb-0.5 text-[10px] font-semibold text-blue-400">
-                              {msg.senderName}
-                            </div>
-                          )}
-                          <div className="whitespace-pre-wrap break-words">{msg.text}</div>
-                        </div>
-                        <span className="mt-0.5 px-1 text-[10px] text-text-muted">
-                          {timeStr}
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const trimmed = chatDraft.trim();
-                  if (!trimmed) return;
-                  window.presenterAPI?.sendChatMessage(trimmed);
-                  setChatDraft('');
-                }}
-                className="flex items-center gap-2 border-t border-subtle bg-panel-elevated p-2.5"
-              >
-                <input
-                  type="text"
-                  value={chatDraft}
-                  onChange={(e) => setChatDraft(e.target.value)}
-                  placeholder="Aa"
-                  autoFocus
-                  className="flex-1 rounded-full border border-subtle bg-app px-3.5 py-1.5 text-[0.82rem] text-text-primary placeholder:text-text-muted focus:border-blue-500 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={!chatDraft.trim()}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border-0 bg-blue-600 text-white transition-colors hover:bg-blue-500 disabled:opacity-40"
-                  title="Send"
-                  aria-label="Send"
-                >
-                  <Send size={14} />
-                </button>
-              </form>
-            </>
-          )}
-        </div>
-      )}
+      <OperatorChatDrawer
+        chatOpen={chatOpen}
+        chatMinimized={chatMinimized}
+        setChatMinimized={setChatMinimized}
+        setChatOpen={setChatOpen}
+        remoteInfo={remoteInfo}
+        chatMessages={chatMessages}
+        unreadChatCount={unreadChatCount}
+        chatScrollRef={chatScrollRef}
+        chatDraft={chatDraft}
+        setChatDraft={setChatDraft}
+      />
 
       <StudioLayoutModal
         open={overflowStudioModalOpen}
@@ -7247,33 +7015,3 @@ export const OperatorConsole: React.FC = () => {
   );
 };
 
-const POPUP_MENU_CLS =
-  'absolute top-[calc(100%+4px)] right-0 z-40 flex min-w-[150px] flex-col gap-0.5 rounded-lg border border-subtle bg-panel p-1 shadow-[0_10px_28px_rgba(0,0,0,0.55)]';
-
-const MENU_ITEM_BTN_CLS =
-  'flex items-center gap-[7px] whitespace-nowrap rounded-md border-0 bg-transparent px-[9px] py-1.5 text-left text-[0.76rem] font-semibold text-text-primary transition-colors hover:bg-hover';
-
-const CREATE_BTN_CLS =
-  'inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-subtle bg-panel-elevated px-1.5 py-[5px] text-[0.73rem] font-semibold transition-colors';
-
-function miniIconBtnCls(disabled: boolean): string {
-  return cn(
-    'inline-flex rounded-[5px] border border-subtle bg-transparent p-1 transition-colors hover:bg-hover',
-    disabled && 'opacity-35'
-  );
-}
-
-const COL_DIVIDER_CLS = 'w-[5px] cursor-col-resize bg-subtle';
-
-const PANEL_HEADER_CLS =
-  'flex items-center justify-between border-b border-subtle bg-panel px-3 py-2.5 text-[0.8rem] font-bold text-text-secondary';
-
-function toolbarBtnCls(active: boolean, tone: 'blue' | 'amber' | 'red' = 'blue'): string {
-  return cn(
-    'inline-flex items-center gap-1.5 rounded-lg border px-[11px] py-1.5 text-[0.8rem] font-semibold transition-colors',
-    !active && 'border-subtle bg-panel-elevated hover:bg-hover',
-    active && tone === 'blue' && 'border-blue-500 bg-blue-500/15',
-    active && tone === 'amber' && 'border-amber-500 bg-amber-500/15',
-    active && tone === 'red' && 'border-red-500 bg-red-500/15'
-  );
-}

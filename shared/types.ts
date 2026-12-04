@@ -779,3 +779,18 @@ export interface ScrcpyQrPairStatus {
   status: 'waiting' | 'paired' | 'connected' | 'error' | 'cancelled';
   message: string;
 }
+
+export interface UpdateStatus {
+  status:
+    | 'idle'
+    | 'checking'
+    | 'available'
+    | 'not-available'
+    | 'downloading'
+    | 'downloaded'
+    | 'error';
+  currentVersion: string;
+  version?: string;
+  percent?: number;
+  message?: string;
+}

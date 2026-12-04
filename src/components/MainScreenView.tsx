@@ -108,14 +108,20 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
   // Show custom Logo Slide or default standby screen when Show Logo is active or no item is projected yet.
   if (liveState.override === 'showLogo' || (!liveState.activeItem && liveState.override !== 'clearText')) {
     const customLogoBlock = liveState.logoSlide?.blocks?.[0];
-    if (customLogoBlock?.canvasElements && customLogoBlock.canvasElements.length > 0) {
+    // Match regular slide precedence: block-level background overrides item themeBackground.
+    const logoBackground =
+      customLogoBlock?.background ||
+      liveState.logoSlide?.themeBackground ||
+      'radial-gradient(circle at center, #1e293b 0%, #020617 100%)';
+
+    if (
+      customLogoBlock?.canvasElements &&
+      (customLogoBlock.canvasElements.length > 0 || liveState.logoSlide?.type === 'slide')
+    ) {
       return (
         <CanvasSlideStage
           elements={customLogoBlock.canvasElements}
-          background={
-            liveState.logoSlide?.themeBackground ||
-            'radial-gradient(circle at center, #1e293b 0%, #020617 100%)'
-          }
+          background={logoBackground}
         />
       );
     }
@@ -126,7 +132,9 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
           width: '100%',
           height: '100%',
           containerType: 'size',
-          background: 'radial-gradient(circle at center, #1e293b 0%, #020617 100%)',
+          background: logoBackground,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',

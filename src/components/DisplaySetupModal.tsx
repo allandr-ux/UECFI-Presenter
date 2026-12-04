@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Download,
   Globe,
   Headphones,
   HelpCircle,
@@ -30,6 +31,7 @@ import type {
   RemoteReturnFeedConfig,
   ScrcpyDeviceWithCameras,
   ScrcpyStatus,
+  UpdateStatus,
   WhitelistedDevice
 } from '../../shared/types';
 import { useTerminology } from '../hooks/useTerminology';
@@ -65,6 +67,7 @@ interface DisplaySetupModalProps {
   activeOverflowAngleId?: string;
   onSelectOverflowAngle?: (angleId: string) => void;
   onUpdateOverflowAngles?: (angles: OverflowCameraAngle[]) => void;
+  updateStatus?: UpdateStatus | null;
 }
 
 type SettingsTab = 'general' | 'videoFeeds';
@@ -101,7 +104,8 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
   overflowAngles = [],
   activeOverflowAngleId = '',
   onSelectOverflowAngle,
-  onUpdateOverflowAngles
+  onUpdateOverflowAngles,
+  updateStatus = null
 }) => {
   const t = useTerminology();
   const titleId = useId();
@@ -640,6 +644,72 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                   </div>
                 )}
               </section>
+
+              {/* Section 4: App Updates */}
+              {window.presenterAPI?.checkForUpdates && (
+                <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-subtle bg-panel-elevated p-4">
+                  <div className="flex items-start gap-2.5">
+                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-400">
+                      <Download size={16} />
+                    </div>
+                    <div>
+                      <h3 className="m-0 text-[0.9rem] font-bold text-text-primary">
+                        App Updates
+                        {updateStatus?.currentVersion ? ` (v${updateStatus.currentVersion})` : ''}
+                      </h3>
+                      <p className="m-0 mt-0.5 text-[0.76rem] text-text-secondary">
+                        {updateStatus?.message || 'Check GitHub Releases for newer versions.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {updateStatus?.status === 'available' ? (
+                      <button
+                        type="button"
+                        onClick={() => void window.presenterAPI?.downloadUpdate?.()}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-blue-600 px-3 py-1.5 text-[0.76rem] font-semibold text-white transition-colors hover:bg-blue-500"
+                      >
+                        <Download size={13} />
+                        Download v{updateStatus.version}
+                      </button>
+                    ) : updateStatus?.status === 'downloaded' ? (
+                      <button
+                        type="button"
+                        onClick={() => void window.presenterAPI?.installUpdate?.()}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-emerald-600 px-3 py-1.5 text-[0.76rem] font-semibold text-white transition-colors hover:bg-emerald-500"
+                      >
+                        <RefreshCw size={13} />
+                        Restart &amp; Install
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={
+                          updateStatus?.status === 'checking' ||
+                          updateStatus?.status === 'downloading'
+                        }
+                        onClick={() => void window.presenterAPI?.checkForUpdates?.()}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-subtle bg-app px-3 py-1.5 text-[0.76rem] font-semibold text-text-primary transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <RefreshCw
+                          size={13}
+                          className={
+                            updateStatus?.status === 'checking' ||
+                            updateStatus?.status === 'downloading'
+                              ? 'animate-spin'
+                              : ''
+                          }
+                        />
+                        {updateStatus?.status === 'downloading'
+                          ? `Downloading ${updateStatus.percent ?? 0}%`
+                          : updateStatus?.status === 'checking'
+                            ? 'Checking…'
+                            : 'Check for Updates'}
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )}
             </div>
           )}
 

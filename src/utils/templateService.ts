@@ -45,6 +45,8 @@ export function createTemplateId(): string {
 }
 
 const DEFAULT_RELAY_URL = 'wss://remote.uecfi.net/ws';
+const DEFAULT_HTTP_BASE = 'https://remote.uecfi.net';
+let lastWorkingHttpBase: string | null = null;
 
 /**
  * Converts a WebSocket signaling relay URL (e.g. wss://remote.uecfi.net/ws)
@@ -96,13 +98,23 @@ export async function fetchApprovedTemplates(
   relayUrl?: string,
 ): Promise<{ templates: CommunityTemplate[]; storageMode?: string }> {
   const base = relayUrlToHttpBase(relayUrl);
-  const res = await fetch(`${base}/api/templates`, {
-    method: 'GET',
-    cache: 'no-store',
-  });
+  let usedBase = base;
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(`${base}/api/templates`, { method: 'GET', cache: 'no-store' });
+    if (!res.ok && base !== DEFAULT_HTTP_BASE) {
+      usedBase = DEFAULT_HTTP_BASE;
+      res = await fetchWithTimeout(`${DEFAULT_HTTP_BASE}/api/templates`, { method: 'GET', cache: 'no-store' });
+    }
+  } catch (err) {
+    if (base === DEFAULT_HTTP_BASE) throw err;
+    usedBase = DEFAULT_HTTP_BASE;
+    res = await fetchWithTimeout(`${DEFAULT_HTTP_BASE}/api/templates`, { method: 'GET', cache: 'no-store' });
+  }
   if (!res.ok) {
     throw new Error(`Failed to fetch templates (${res.status})`);
   }
+  lastWorkingHttpBase = usedBase;
   const data = await res.json();
   return {
     templates: Array.isArray(data?.templates) ? data.templates : [],
@@ -122,11 +134,62 @@ export function resolveTemplateAssetUrl(
   if (/^(https?:|uecfi-media:)/i.test(assetPath)) return assetPath;
   if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(assetPath)) return assetPath;
   if (/^data:/i.test(assetPath)) return undefined;
-  const base = relayUrlToHttpBase(relayUrl);
+  const base = lastWorkingHttpBase || relayUrlToHttpBase(relayUrl);
   return `${base}${assetPath.startsWith('/') ? assetPath : `/${assetPath}`}`;
 }
 
-async function fetchWithTimeout(input: string, init?: RequestInit, timeoutMs = 20_000): Promise<Response> {
+/**
+ * Resolves a cloud image/audio URL for <img> and <audio> tags, routing through
+ * the Electron `uecfi-cloud://` main-process proxy when available so packaged
+ * file:// renderers load thumbnails and previews reliably.
+ */
+export function resolveCloudMediaSrc(
+  relayUrl: string | undefined,
+  assetPath: string | undefined,
+): string | undefined {
+  const resolved = resolveTemplateAssetUrl(relayUrl, assetPath);
+  if (!resolved) return undefined;
+  if (
+    /^https?:\/\//i.test(resolved) &&
+    typeof window !== 'undefined' &&
+    Boolean(window.presenterAPI?.fetchCloudUrl)
+  ) {
+    return `uecfi-cloud://proxy/?url=${encodeURIComponent(resolved)}`;
+  }
+  return resolved;
+}
+
+async function fetchWithTimeout(input: string, init?: RequestInit, timeoutMs = 25_000): Promise<Response> {
+  // Route HTTP(S) cloud requests through Electron main process when available so
+  // packaged file:// renderers bypass Origin/CORS restrictions.
+  if (/^https?:\/\//i.test(input) && typeof window !== 'undefined' && window.presenterAPI?.fetchCloudUrl) {
+    let bodyPayload: Uint8Array | string | undefined;
+    if (typeof init?.body === 'string') {
+      bodyPayload = init.body;
+    } else if (init?.body instanceof Uint8Array) {
+      bodyPayload = init.body;
+    } else if (init?.body instanceof Blob) {
+      bodyPayload = new Uint8Array(await init.body.arrayBuffer());
+    }
+    const headersRecord: Record<string, string> = {};
+    if (init?.headers) {
+      new Headers(init.headers).forEach((value, key) => {
+        headersRecord[key] = value;
+      });
+    }
+    const ipcRes = await window.presenterAPI.fetchCloudUrl({
+      url: input,
+      method: init?.method,
+      headers: Object.keys(headersRecord).length > 0 ? headersRecord : undefined,
+      body: bodyPayload,
+      timeoutMs,
+    });
+    return new Response(ipcRes.data.slice(), {
+      status: ipcRes.status,
+      statusText: ipcRes.statusText,
+    });
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -136,17 +199,27 @@ async function fetchWithTimeout(input: string, init?: RequestInit, timeoutMs = 2
   }
 }
 
-function replaceExactStrings<T>(value: T, replacements: Map<string, string>): T {
+function replaceAssetUrls<T>(value: T, replacements: Map<string, string>): T {
   if (typeof value === 'string') {
-    return (replacements.get(value) ?? value) as unknown as T;
+    const exact = replacements.get(value);
+    if (exact !== undefined) return exact as unknown as T;
+    let next: string = value;
+    // Sort longest-first so a shorter URL can never partially match a longer one
+    const entries = Array.from(replacements.entries()).sort((a, b) => b[0].length - a[0].length);
+    for (const [from, to] of entries) {
+      if (next.includes(from)) {
+        next = next.split(from).join(to);
+      }
+    }
+    return next as unknown as T;
   }
   if (Array.isArray(value)) {
-    return value.map((item) => replaceExactStrings(item, replacements)) as unknown as T;
+    return value.map((item) => replaceAssetUrls(item, replacements)) as unknown as T;
   }
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
-      out[k] = replaceExactStrings(v, replacements);
+      out[k] = replaceAssetUrls(v, replacements);
     }
     return out as T;
   }
@@ -264,7 +337,7 @@ export async function uploadSlideAssetsAndRewrite(
     );
     replacements.set(srcUrl, assetUrl);
   }
-  return replacements.size > 0 ? replaceExactStrings(slide, replacements) : slide;
+  return replacements.size > 0 ? replaceAssetUrls(slide, replacements) : slide;
 }
 
 /**
@@ -285,7 +358,7 @@ export async function downloadTemplateAssetsAndRewrite(
   }
   if (paths.size === 0) return slide;
 
-  const base = relayUrlToHttpBase(relayUrl);
+  const base = lastWorkingHttpBase || relayUrlToHttpBase(relayUrl);
   const replacements = new Map<string, string>();
   for (const [assetPath, fileName] of paths.entries()) {
     try {
@@ -298,7 +371,7 @@ export async function downloadTemplateAssetsAndRewrite(
       // Skip unreachable asset
     }
   }
-  return replacements.size > 0 ? replaceExactStrings(slide, replacements) : slide;
+  return replacements.size > 0 ? replaceAssetUrls(slide, replacements) : slide;
 }
 
 /**
@@ -309,7 +382,7 @@ export async function submitCommunityTemplate(
   payload: SubmitTemplatePayload,
 ): Promise<{ ok: boolean; id: string; status: string }> {
   const base = relayUrlToHttpBase(relayUrl);
-  const res = await fetch(`${base}/api/templates`, {
+  const res = await fetchWithTimeout(`${base}/api/templates`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -444,13 +517,23 @@ export async function fetchCloudLibrary(
   kind: LibraryKind,
 ): Promise<CloudLibraryItem[]> {
   const base = relayUrlToHttpBase(relayUrl);
-  const res = await fetch(`${base}/api/library/${kind}`, {
-    method: 'GET',
-    cache: 'no-store',
-  });
+  let usedBase = base;
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(`${base}/api/library/${kind}`, { method: 'GET', cache: 'no-store' });
+    if (!res.ok && base !== DEFAULT_HTTP_BASE) {
+      usedBase = DEFAULT_HTTP_BASE;
+      res = await fetchWithTimeout(`${DEFAULT_HTTP_BASE}/api/library/${kind}`, { method: 'GET', cache: 'no-store' });
+    }
+  } catch (err) {
+    if (base === DEFAULT_HTTP_BASE) throw err;
+    usedBase = DEFAULT_HTTP_BASE;
+    res = await fetchWithTimeout(`${DEFAULT_HTTP_BASE}/api/library/${kind}`, { method: 'GET', cache: 'no-store' });
+  }
   if (!res.ok) {
     throw new Error(`Failed to load ${kind} (${res.status})`);
   }
+  lastWorkingHttpBase = usedBase;
   const data = await res.json();
   return Array.isArray(data?.items) ? data.items : [];
 }
@@ -464,7 +547,7 @@ export async function downloadCloudFileBytes(
 ): Promise<Uint8Array> {
   const resolved = resolveTemplateAssetUrl(relayUrl, fileUrl);
   if (!resolved) throw new Error('Invalid file URL');
-  const res = await fetch(resolved);
+  const res = await fetchWithTimeout(resolved);
   if (!res.ok) throw new Error(`Download failed (${res.status})`);
   return new Uint8Array(await res.arrayBuffer());
 }
@@ -478,7 +561,7 @@ export async function downloadCloudFileJson<T = unknown>(
 ): Promise<T> {
   const resolved = resolveTemplateAssetUrl(relayUrl, fileUrl);
   if (!resolved) throw new Error('Invalid file URL');
-  const res = await fetch(resolved, { cache: 'no-store' });
+  const res = await fetchWithTimeout(resolved, { cache: 'no-store' });
   if (!res.ok) throw new Error(`Download failed (${res.status})`);
   return (await res.json()) as T;
 }

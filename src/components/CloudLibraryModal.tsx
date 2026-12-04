@@ -18,7 +18,7 @@ import {
   downloadCloudFileBytes,
   downloadCloudFileJson,
   fetchCloudLibrary,
-  resolveTemplateAssetUrl,
+  resolveCloudMediaSrc,
   type CloudLibraryItem,
   type LibraryKind
 } from '../utils/templateService';
@@ -302,7 +302,7 @@ export const CloudLibraryModal: React.FC<CloudLibraryModalProps> = ({
           ) : activeKind === 'images' ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {filteredItems.map((item) => {
-                const imgUrl = resolveTemplateAssetUrl(signalingRelayUrl, item.file?.url);
+                const imgUrl = resolveCloudMediaSrc(signalingRelayUrl, item.file?.url);
                 const busy = downloadingId === item.id;
                 const done = Boolean(importedIds[item.id]);
                 return (
@@ -343,8 +343,8 @@ export const CloudLibraryModal: React.FC<CloudLibraryModalProps> = ({
                 const done = Boolean(importedIds[item.id]);
                 const audioSrc =
                   activeKind === 'songs'
-                    ? resolveTemplateAssetUrl(signalingRelayUrl, item.file?.url)
-                    : resolveTemplateAssetUrl(signalingRelayUrl, item.audioFile?.url);
+                    ? resolveCloudMediaSrc(signalingRelayUrl, item.file?.url)
+                    : resolveCloudMediaSrc(signalingRelayUrl, item.audioFile?.url);
                 return (
                   <div
                     key={item.id}
