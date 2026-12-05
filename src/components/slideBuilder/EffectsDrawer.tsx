@@ -41,7 +41,7 @@ export const EffectsDrawer: React.FC<EffectsDrawerProps> = ({
                                 : 'border-subtle hover:border-accent/60'
                             )}
                           >
-                            <span className="text-[1.15rem] font-extrabold text-white">Ag</span>
+                            <span className="text-[1.15rem] font-extrabold text-text-primary">Ag</span>
                             <span className="text-[0.68rem] text-text-secondary">None</span>
                           </button>
                           <button
@@ -59,7 +59,7 @@ export const EffectsDrawer: React.FC<EffectsDrawerProps> = ({
                             )}
                           >
                             <span
-                              className="text-[1.15rem] font-extrabold text-violet-300"
+                              className="text-[1.15rem] font-extrabold text-violet-700 dark:text-violet-300"
                               style={{ textShadow: '2px 3px 4px rgba(0,0,0,0.85)' }}
                             >
                               Ag
@@ -81,7 +81,7 @@ export const EffectsDrawer: React.FC<EffectsDrawerProps> = ({
                             )}
                           >
                             <span
-                              className="text-[1.15rem] font-extrabold text-violet-300"
+                              className="text-[1.15rem] font-extrabold text-violet-700 dark:text-violet-300"
                               style={{ textShadow: '0 0 10px #a78bfa' }}
                             >
                               Ag

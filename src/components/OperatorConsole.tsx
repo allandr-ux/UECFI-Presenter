@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../utils/cn';
+import { useThemePreference } from '../utils/theme';
 import {
   isScrcpyDeviceId,
   makeScrcpyDeviceId,
@@ -36,6 +37,7 @@ import {
   MicOff,
   Monitor,
   MonitorOff,
+  Moon,
   MoreVertical,
   Music,
   Pause,
@@ -51,6 +53,7 @@ import {
   Settings2,
   Sliders,
   Square,
+  Sun,
   Trash2,
   Tv,
   Unlink,
@@ -189,6 +192,13 @@ export const OperatorConsole: React.FC = () => {
   const [override, setOverride] = useState<OutputOverride>('none');
 
   const [mainScreenOpen, setMainScreenOpen] = useState(false);
+  const {
+    preference: themePreference,
+    systemScheme: systemColorScheme,
+    resolvedScheme: resolvedColorScheme,
+    setPreference: setThemePreference,
+    toggleTheme
+  } = useThemePreference();
   const [overflowScreenOpen, setOverflowScreenOpen] = useState(false);
   const [liveMonitorTarget, setLiveMonitorTarget] = useState<'main' | 'overflow'>('main');
   const [layoutsLinked, setLayoutsLinked] = useState<boolean>(() => {
@@ -3685,7 +3695,7 @@ export const OperatorConsole: React.FC = () => {
               onClick={() => toggleOverride('showLogo')}
               className={cn(
                 'inline-flex items-center gap-1.5 border-0 bg-transparent px-[11px] py-[7px] text-[0.82rem] font-semibold transition-colors hover:bg-hover/60',
-                override === 'showLogo' ? 'text-blue-300' : 'text-text-primary'
+                override === 'showLogo' ? 'text-blue-700 dark:text-blue-300' : 'text-text-primary'
               )}
             >
               <Church size={14} />
@@ -3726,7 +3736,7 @@ export const OperatorConsole: React.FC = () => {
               }}
               className={cn(
                 'inline-flex items-center gap-1.5 border-0 bg-transparent px-[11px] py-[7px] text-[0.82rem] font-semibold transition-colors hover:bg-hover/60',
-                override === 'showAttention' ? 'text-amber-300' : 'text-text-primary'
+                override === 'showAttention' ? 'text-amber-700 dark:text-amber-300' : 'text-text-primary'
               )}
             >
               <Bell size={14} />
@@ -3740,7 +3750,7 @@ export const OperatorConsole: React.FC = () => {
                   onClick={() => setOverride('none')}
                   title="Turn Off Attention"
                   aria-label="Turn Off Attention"
-                  className="inline-flex items-center justify-center border-0 bg-transparent px-[9px] py-[7px] text-amber-200 transition-colors hover:bg-hover/60 hover:text-white"
+                  className="inline-flex items-center justify-center border-0 bg-transparent px-[9px] py-[7px] text-amber-800 transition-colors hover:bg-hover/60 hover:text-amber-950 dark:text-amber-200 dark:hover:text-white"
                 >
                   <X size={13} />
                 </button>
@@ -3791,6 +3801,24 @@ export const OperatorConsole: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={toggleTheme}
+            title={
+              resolvedColorScheme === 'dark'
+                ? 'Switch to Light Theme'
+                : 'Switch to Dark Theme'
+            }
+            aria-label={
+              resolvedColorScheme === 'dark'
+                ? 'Switch to light theme'
+                : 'Switch to dark theme'
+            }
+            className={cn(toolbarBtnCls(false), 'px-2.5')}
+          >
+            {resolvedColorScheme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               if (centerMode === 'settings') {
                 setCenterMode('grid');
@@ -3799,7 +3827,7 @@ export const OperatorConsole: React.FC = () => {
                 setCenterMode('settings');
               }
             }}
-            title="Settings (Displays, Local Remote, Online Relay, Video Feeds)"
+            title="Settings (Appearance, Displays, Local Remote, Online Relay, Video Feeds)"
             aria-label="Settings"
             className={toolbarBtnCls(centerMode === 'settings')}
           >
@@ -3850,8 +3878,10 @@ export const OperatorConsole: React.FC = () => {
             onClick={handleToggleOverflowScreen}
             title="Open/Close HDMI Overflow Room Screen"
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg border border-subtle px-3 py-[7px] text-[0.8rem] font-bold text-white transition-colors',
-              overflowScreenOpen ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-panel-elevated hover:bg-hover'
+              'inline-flex items-center gap-1.5 rounded-lg border border-subtle px-3 py-[7px] text-[0.8rem] font-bold transition-colors',
+              overflowScreenOpen
+                ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                : 'bg-panel-elevated text-text-primary hover:bg-hover'
             )}
           >
             <Monitor size={14} />
@@ -3863,7 +3893,7 @@ export const OperatorConsole: React.FC = () => {
       {remoteInfo?.serverError && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 border-b border-red-500/40 bg-red-600/16 px-4 py-1.5 text-[0.8rem] text-red-300"
+          className="flex items-center justify-between gap-3 border-b border-red-500/40 bg-red-600/16 px-4 py-1.5 text-[0.8rem] text-red-700 dark:text-red-300"
         >
           <span>
             LAN Remote Server failed to start ({remoteInfo.serverError}). Local presentation and media still work, but phones/tablets cannot connect.
@@ -3893,7 +3923,7 @@ export const OperatorConsole: React.FC = () => {
                   title="Switch or manage program playlists"
                   className="-ml-1 inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-left text-inherit font-inherit tracking-inherit uppercase text-text-primary transition-colors hover:bg-hover/60"
                 >
-                  <ListMusic size={13} className="shrink-0 text-blue-300" />
+                  <ListMusic size={13} className="shrink-0 text-blue-700 dark:text-blue-300" />
                   <span className="truncate">
                     {program.name}
                   </span>
@@ -3956,7 +3986,7 @@ export const OperatorConsole: React.FC = () => {
                                   <span
                                     className={cn(
                                       'truncate text-[0.78rem]',
-                                      isActive ? 'font-bold text-blue-300' : 'font-medium text-text-primary'
+                                      isActive ? 'font-bold text-blue-700 dark:text-blue-300' : 'font-medium text-text-primary'
                                     )}
                                   >
                                     {p.name}
@@ -4016,7 +4046,7 @@ export const OperatorConsole: React.FC = () => {
                         type="submit"
                         disabled={!newPlaylistName.trim()}
                         className={cn(
-                          'inline-flex items-center gap-[3px] rounded-md border border-accent bg-blue-500/18 px-[9px] py-[5px] text-[0.74rem] font-bold text-blue-300 transition-colors hover:bg-blue-500/28',
+                          'inline-flex items-center gap-[3px] rounded-md border border-accent bg-blue-500/18 px-[9px] py-[5px] text-[0.74rem] font-bold text-blue-700 dark:text-blue-300 transition-colors hover:bg-blue-500/28',
                           !newPlaylistName.trim() && 'opacity-50'
                         )}
                       >
@@ -4096,7 +4126,7 @@ export const OperatorConsole: React.FC = () => {
                     className={cn(
                       'inline-flex items-center justify-center rounded-md border px-[5px] py-1 transition-colors',
                       programIoMenuOpen
-                        ? 'border-accent bg-blue-500/16 text-blue-300'
+                        ? 'border-accent bg-blue-500/16 text-blue-700 dark:text-blue-300'
                         : 'border-subtle bg-panel-elevated text-text-secondary hover:bg-hover'
                     )}
                   >
@@ -4138,7 +4168,7 @@ export const OperatorConsole: React.FC = () => {
                         }}
                         className={cn(
                           MENU_ITEM_BTN_CLS,
-                          'text-red-300',
+                          'text-red-700 dark:text-red-300',
                           program.items.length === 0 && 'opacity-45'
                         )}
                       >
@@ -4156,8 +4186,8 @@ export const OperatorConsole: React.FC = () => {
                 className={cn(
                   'flex items-center justify-between gap-1.5 border-b border-subtle px-2.5 py-[5px] text-[0.73rem]',
                   programIoNotice.ok
-                    ? 'bg-emerald-500/12 text-emerald-300'
-                    : 'bg-red-500/12 text-red-300'
+                    ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-red-500/12 text-red-700 dark:text-red-300'
                 )}
               >
                 <span>{programIoNotice.text}</span>
@@ -4371,7 +4401,7 @@ export const OperatorConsole: React.FC = () => {
                         className={cn(
                           CREATE_BTN_CLS,
                           active
-                            ? 'border-live-green bg-green-500/20 text-green-300'
+                            ? 'border-live-green bg-green-500/20 text-green-700 dark:text-green-300'
                             : 'border-subtle bg-panel-elevated text-text-primary hover:bg-hover'
                         )}
                       >
@@ -4386,7 +4416,7 @@ export const OperatorConsole: React.FC = () => {
                     title="Download Bibles, Lyrics, Docs, Songs & Images from Cloud"
                     className={cn(
                       CREATE_BTN_CLS,
-                      'flex-none rounded-[5px] border border-violet-500/45 bg-violet-600/20 px-2 py-[5px] font-semibold text-violet-200 hover:bg-violet-600/35'
+                      'flex-none rounded-[5px] border border-violet-500/45 bg-violet-600/20 px-2 py-[5px] font-semibold text-violet-800 dark:text-violet-200 hover:bg-violet-600/35'
                     )}
                   >
                     <CloudDownload size={12} /> Cloud
@@ -4446,7 +4476,7 @@ export const OperatorConsole: React.FC = () => {
                         CREATE_BTN_CLS,
                         'flex-none px-1.5 py-[5px]',
                         libraryIoMenuOpen
-                          ? 'border-accent bg-blue-500/16 text-blue-300'
+                          ? 'border-accent bg-blue-500/16 text-blue-700 dark:text-blue-300'
                           : 'border-subtle bg-panel-elevated text-text-secondary hover:bg-hover'
                       )}
                     >
@@ -4513,7 +4543,7 @@ export const OperatorConsole: React.FC = () => {
                               target: 'library-bulk'
                             });
                           }}
-                          className={cn(MENU_ITEM_BTN_CLS, 'text-red-300')}
+                          className={cn(MENU_ITEM_BTN_CLS, 'text-red-700 dark:text-red-300')}
                         >
                           <Trash2 size={13} />
                           <span>Delete All {t.contentTypes.song}</span>
@@ -4528,7 +4558,7 @@ export const OperatorConsole: React.FC = () => {
                               target: 'library-bulk'
                             });
                           }}
-                          className={cn(MENU_ITEM_BTN_CLS, 'text-red-300')}
+                          className={cn(MENU_ITEM_BTN_CLS, 'text-red-700 dark:text-red-300')}
                         >
                           <Trash2 size={13} />
                           <span>Delete All {t.contentTypes.programItem}</span>
@@ -4543,7 +4573,7 @@ export const OperatorConsole: React.FC = () => {
                               target: 'library-bulk'
                             });
                           }}
-                          className={cn(MENU_ITEM_BTN_CLS, 'text-red-300')}
+                          className={cn(MENU_ITEM_BTN_CLS, 'text-red-700 dark:text-red-300')}
                         >
                           <Trash2 size={13} />
                           <span>Delete All ({t.contentTypes.song} &amp; {t.contentTypes.programItem})</span>
@@ -4558,8 +4588,8 @@ export const OperatorConsole: React.FC = () => {
                     className={cn(
                       'flex items-center justify-between gap-1.5 border-b border-subtle px-2.5 py-[5px] text-[0.73rem]',
                       libraryIoNotice.ok
-                        ? 'bg-emerald-500/12 text-emerald-300'
-                        : 'bg-red-500/12 text-red-300'
+                        ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-red-500/12 text-red-700 dark:text-red-300'
                     )}
                   >
                     <span>{libraryIoNotice.text}</span>
@@ -4675,6 +4705,9 @@ export const OperatorConsole: React.FC = () => {
               displays={displays}
               remoteInfo={remoteInfo}
               updateStatus={updateStatus}
+              themePreference={themePreference}
+              systemColorScheme={systemColorScheme}
+              onChangeThemePreference={setThemePreference}
               participantSettings={participantSettings}
               onSaveParticipantSettings={(next) => {
                 setParticipantSettings(next);
@@ -4838,7 +4871,7 @@ export const OperatorConsole: React.FC = () => {
                     {showGroupHeader && (
                       <div
                         className={cn(
-                          'rounded-lg border border-subtle border-l-4 border-l-accent bg-panel-elevated px-3 py-[7px] text-[0.78rem] font-bold tracking-[0.03em] text-blue-300',
+                          'rounded-lg border border-subtle border-l-4 border-l-accent bg-panel-elevated px-3 py-[7px] text-[0.78rem] font-bold tracking-[0.03em] text-blue-700 dark:text-blue-300',
                           index === 0 ? 'mt-0' : 'mt-2.5'
                         )}
                       >
@@ -4885,7 +4918,7 @@ export const OperatorConsole: React.FC = () => {
                           ))}
                         </div>
                         {hasSecondary && (
-                          <div className="text-green-300">
+                          <div className="text-green-700 dark:text-green-300">
                             {block.secondaryLines?.map((line, i) => (
                               <div key={i}>{line}</div>
                             ))}
@@ -5157,7 +5190,7 @@ export const OperatorConsole: React.FC = () => {
                     className={cn(
                       'inline-flex items-center justify-center rounded-md border border-subtle px-1.5 py-1 transition-colors',
                       layoutsLinked
-                        ? 'bg-sky-400/20 text-sky-300'
+                        ? 'bg-sky-400/20 text-sky-700 dark:text-sky-300'
                         : 'bg-transparent text-text-muted hover:bg-hover'
                     )}
                   >
@@ -5506,7 +5539,7 @@ export const OperatorConsole: React.FC = () => {
               {liveTimedAudioItem && selectedItem?.id !== liveTimedAudioItem.id && (
                 <div className="flex flex-col gap-2 rounded-[10px] border border-blue-500/40 bg-panel-elevated p-2.5">
                   <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-[0.72rem] font-bold uppercase tracking-[0.04em] text-blue-300">
+                    <span className="text-[0.72rem] font-bold uppercase tracking-[0.04em] text-blue-700 dark:text-blue-300">
                       Live Audio
                     </span>
                     <span
@@ -5520,7 +5553,7 @@ export const OperatorConsole: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleToggleLiveAudio}
-                      className="inline-flex items-center gap-1 rounded-[7px] border border-accent bg-blue-500/18 px-2.5 py-[5px] text-[0.75rem] font-bold text-blue-300 transition-colors hover:bg-blue-500/28"
+                      className="inline-flex items-center gap-1 rounded-[7px] border border-accent bg-blue-500/18 px-2.5 py-[5px] text-[0.75rem] font-bold text-blue-700 dark:text-blue-300 transition-colors hover:bg-blue-500/28"
                     >
                       {audioPlaying ? <Pause size={12} /> : <Play size={12} />}
                       {audioPlaying ? 'Pause' : 'Play'}
@@ -5614,7 +5647,7 @@ export const OperatorConsole: React.FC = () => {
                         <span
                           className={cn(
                             'truncate text-[0.74rem] font-semibold',
-                            selectedItem.audioUrl ? 'text-blue-300' : 'text-text-muted'
+                            selectedItem.audioUrl ? 'text-blue-700 dark:text-blue-300' : 'text-text-muted'
                           )}
                         >
                           {selectedItem.audioFileName ?? 'No audio track attached'}
@@ -5641,7 +5674,7 @@ export const OperatorConsole: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={handleToggleTimedAudio}
-                                    className="inline-flex items-center gap-1 rounded-[7px] border border-accent bg-blue-500/18 px-2.5 py-[5px] text-[0.75rem] font-bold text-blue-300 transition-colors hover:bg-blue-500/28"
+                                    className="inline-flex items-center gap-1 rounded-[7px] border border-accent bg-blue-500/18 px-2.5 py-[5px] text-[0.75rem] font-bold text-blue-700 dark:text-blue-300 transition-colors hover:bg-blue-500/28"
                                   >
                                     {displayedPlaying ? <Pause size={12} /> : <Play size={12} />}
                                     {displayedPlaying ? 'Pause' : isLiveSelected ? 'Play' : 'Play Live'}
@@ -5711,7 +5744,7 @@ export const OperatorConsole: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setSyncModalOpen(true)}
-                        className="inline-flex items-center justify-center gap-[5px] rounded-[7px] border border-purple-500/55 bg-purple-600/16 px-2.5 py-1.5 text-[0.75rem] font-bold text-purple-300 transition-colors hover:bg-purple-600/24"
+                        className="inline-flex items-center justify-center gap-[5px] rounded-[7px] border border-purple-500/55 bg-purple-600/16 px-2.5 py-1.5 text-[0.75rem] font-bold text-purple-700 dark:text-purple-300 transition-colors hover:bg-purple-600/24"
                       >
                         <Clock size={12} />
                         Open Sync Studio
@@ -5785,7 +5818,7 @@ export const OperatorConsole: React.FC = () => {
                         className={cn(
                           'rounded-md border px-2 py-0.5 text-[0.72rem] font-semibold transition-colors',
                           selectedItem.songWrapSmallRatios
-                            ? 'border-accent bg-blue-500/16 text-blue-300'
+                            ? 'border-accent bg-blue-500/16 text-blue-700 dark:text-blue-300'
                             : 'border-subtle bg-panel text-text-muted hover:text-text-primary'
                         )}
                       >
@@ -6451,7 +6484,7 @@ export const OperatorConsole: React.FC = () => {
           >
             <div className="flex items-center justify-between gap-3 border-b border-subtle px-4 py-3">
               <div className="flex items-center gap-2">
-                <Bell size={16} className="text-amber-300" />
+                <Bell size={16} className="text-amber-700 dark:text-amber-300" />
                 <span className="text-[0.95rem] font-bold text-text-primary">
                   Attention Slides
                 </span>
@@ -6467,7 +6500,7 @@ export const OperatorConsole: React.FC = () => {
                       setOverride('none');
                       setAttentionPickerOpen(false);
                     }}
-                    className="rounded-lg border border-red-500/45 bg-red-500/15 px-3 py-1.5 text-[0.78rem] font-semibold text-red-300 transition-colors hover:bg-red-500/25"
+                    className="rounded-lg border border-red-500/45 bg-red-500/15 px-3 py-1.5 text-[0.78rem] font-semibold text-red-700 dark:text-red-300 transition-colors hover:bg-red-500/25"
                   >
                     Turn Off Attention
                   </button>
@@ -6479,7 +6512,7 @@ export const OperatorConsole: React.FC = () => {
                       setAttentionSlide(null);
                       setAttentionBlockIndex(0);
                     }}
-                    className="rounded-lg border border-subtle bg-panel-elevated px-3 py-1.5 text-[0.78rem] font-semibold text-amber-200 transition-colors hover:bg-hover"
+                    className="rounded-lg border border-subtle bg-panel-elevated px-3 py-1.5 text-[0.78rem] font-semibold text-amber-800 dark:text-amber-200 transition-colors hover:bg-hover"
                   >
                     Reset Defaults
                   </button>
@@ -6530,7 +6563,7 @@ export const OperatorConsole: React.FC = () => {
                       <span
                         className={cn(
                           'truncate text-[0.74rem] font-bold uppercase tracking-[0.06em]',
-                          isLiveAttention ? 'text-red-400' : 'text-amber-300'
+                          isLiveAttention ? 'text-red-400' : 'text-amber-700 dark:text-amber-300'
                         )}
                       >
                         {block.label || `Slide ${index + 1}`}
@@ -6712,7 +6745,7 @@ export const OperatorConsole: React.FC = () => {
                     className={cn(
                       CREATE_BTN_CLS,
                       pickerFilter === f.id
-                        ? 'border-accent bg-blue-500/20 text-blue-300'
+                        ? 'border-accent bg-blue-500/20 text-blue-700 dark:text-blue-300'
                         : 'border-subtle bg-panel-elevated text-text-primary hover:bg-hover'
                     )}
                   >
@@ -6899,7 +6932,7 @@ export const OperatorConsole: React.FC = () => {
                 You don&apos;t have any Bible XML files imported yet. Would you like to start importing a Bible now?
               </p>
               {bibleStartupImportError && (
-                <div className="rounded-lg border border-red-500/35 bg-red-600/14 px-2.5 py-2 text-[0.78rem] text-red-300">
+                <div className="rounded-lg border border-red-500/35 bg-red-600/14 px-2.5 py-2 text-[0.78rem] text-red-700 dark:text-red-300">
                   {bibleStartupImportError}
                 </div>
               )}

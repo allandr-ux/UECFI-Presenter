@@ -7,6 +7,7 @@ import { FittedMainScreenFrame } from './components/ScaledMainScreenPreview';
 import { HtmlTooltipLayer } from './components/HtmlTooltipLayer';
 import { ScreenStreamReceiver, buildIceServers } from './utils/webrtcRoom';
 import { MAIN_ROOM_CAMERA_ID, buildOverflowLiveState } from './utils/overflowState';
+import { useThemePreference } from './utils/theme';
 import appIconAbout from './assets/app-icon-about.png';
 import './fonts';
 import './index.css';
@@ -215,6 +216,9 @@ const OverflowScreenWindowApp: React.FC = () => {
 };
 
 const AboutWindowApp: React.FC<{ version: string }> = ({ version }) => {
+  // Keep the About window synced with theme changes made in the Operator Console.
+  useThemePreference();
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -226,7 +230,7 @@ const AboutWindowApp: React.FC<{ version: string }> = ({ version }) => {
   }, []);
 
   return (
-    <div className="box-border flex h-screen w-screen select-none flex-col items-center justify-center bg-[#111622] px-6 py-5 text-center text-slate-50">
+    <div className="box-border flex h-screen w-screen select-none flex-col items-center justify-center bg-panel px-6 py-5 text-center text-text-primary">
       <img
         src={appIconAbout}
         alt="UECFI Presenter"
@@ -243,7 +247,7 @@ const AboutWindowApp: React.FC<{ version: string }> = ({ version }) => {
         href="https://apps.uecfi.net"
         target="_blank"
         rel="noreferrer"
-        className="mt-3 cursor-pointer text-[0.84rem] font-medium text-blue-400 underline hover:text-blue-300"
+        className="mt-3 cursor-pointer text-[0.84rem] font-medium text-accent underline hover:text-accent-hover"
       >
         apps.uecfi.net
       </a>

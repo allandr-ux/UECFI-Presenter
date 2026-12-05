@@ -44,7 +44,9 @@ export const AnimateDrawer: React.FC<AnimateDrawerProps> = ({
                         };
 
                         const renderCardPreview = (id: CanvasAnimationType, active: boolean) => {
-                          const fg = active ? 'text-violet-200' : 'text-violet-400';
+                          const fg = active
+                            ? 'text-violet-700 dark:text-violet-200'
+                            : 'text-violet-600 dark:text-violet-400';
                           if (id === 'none') {
                             return <span className="text-[0.8rem] font-semibold text-text-muted">None</span>;
                           }
@@ -97,7 +99,7 @@ export const AnimateDrawer: React.FC<AnimateDrawerProps> = ({
                             return (
                               <span className={cn('text-[0.95rem] font-black', fg)}>
                                 <span className="opacity-30">A</span>
-                                <span className="text-white drop-shadow-[0_0_6px_#fff]">B</span>
+                                <span className="text-violet-950 drop-shadow-[0_0_6px_rgba(124,58,237,0.6)] dark:text-white dark:drop-shadow-[0_0_6px_#fff]">B</span>
                                 <span>C</span>
                               </span>
                             );
@@ -233,7 +235,7 @@ export const AnimateDrawer: React.FC<AnimateDrawerProps> = ({
                                             className={cn(
                                               'cursor-pointer rounded-lg border py-1.5 text-[0.72rem] font-semibold transition-colors',
                                               active
-                                                ? 'border-violet-500 bg-violet-500/20 text-violet-300'
+                                                ? 'border-violet-500 bg-violet-500/20 text-violet-700 dark:text-violet-300'
                                                 : 'border-subtle bg-panel text-text-primary hover:border-accent/60'
                                             )}
                                           >
@@ -280,7 +282,7 @@ export const AnimateDrawer: React.FC<AnimateDrawerProps> = ({
                                             className={cn(
                                               'flex-1 cursor-pointer rounded-lg border py-1.5 text-[0.9rem] font-bold transition-colors',
                                               active
-                                                ? 'border-violet-500 bg-violet-500/20 text-violet-300'
+                                                ? 'border-violet-500 bg-violet-500/20 text-violet-700 dark:text-violet-300'
                                                 : 'border-subtle bg-panel text-text-primary hover:border-accent/60'
                                             )}
                                           >
@@ -385,7 +387,7 @@ export const AnimateDrawer: React.FC<AnimateDrawerProps> = ({
                                           className={cn(
                                             'relative flex h-[62px] w-full items-center justify-center rounded-[10px] border transition-colors',
                                             active && p.id !== 'none'
-                                              ? 'border-violet-500 bg-slate-600/75 ring-1 ring-violet-500'
+                                              ? 'border-violet-500 bg-violet-500/18 ring-1 ring-violet-500 dark:bg-slate-600/75'
                                               : active
                                                 ? 'border-violet-500 bg-panel-elevated ring-1 ring-violet-500'
                                                 : 'border-subtle bg-panel-elevated hover:border-accent/60'

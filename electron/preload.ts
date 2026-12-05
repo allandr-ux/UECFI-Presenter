@@ -166,5 +166,8 @@ contextBridge.exposeInMainWorld('presenterAPI', {
     const handler = (_event: Electron.IpcRendererEvent, status: UpdateStatus) => callback(status);
     ipcRenderer.on('updater:statusChanged', handler);
     return () => ipcRenderer.removeListener('updater:statusChanged', handler);
+  },
+  setThemeSource: (mode: 'system' | 'light' | 'dark'): void => {
+    ipcRenderer.send('theme:set', mode);
   }
 });

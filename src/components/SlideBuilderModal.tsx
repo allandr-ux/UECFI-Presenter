@@ -2696,7 +2696,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
           {/* Far-Left Vertical Icon Rail */}
           <nav
             aria-label="Canvas Tools"
-            className="flex w-[68px] shrink-0 flex-col items-center gap-1.5 border-r border-subtle bg-[#0b0f19] px-1 py-2.5"
+            className="flex w-[68px] shrink-0 flex-col items-center gap-1.5 border-r border-subtle bg-panel px-1 py-2.5"
           >
             {(
               [
@@ -2717,8 +2717,8 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                   className={cn(
                     'flex w-[58px] cursor-pointer flex-col items-center gap-1 rounded-[10px] border-0 px-0.5 py-2 text-[0.64rem] transition-colors',
                     active
-                      ? 'bg-violet-600/25 font-bold text-violet-200'
-                      : 'bg-transparent font-medium text-slate-400 hover:bg-white/5 hover:text-slate-200'
+                      ? 'bg-violet-600/20 font-bold text-violet-700 dark:bg-violet-600/25 dark:text-violet-200'
+                      : 'bg-transparent font-medium text-text-secondary hover:bg-hover hover:text-text-primary'
                   )}
                 >
                   {tab.icon}
@@ -2730,7 +2730,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
 
           {/* Collapsible Left Drawer (320px) */}
           {activeRailTab && (
-            <aside className="flex min-h-0 w-[320px] shrink-0 flex-col overflow-hidden border-r border-subtle bg-gray-900">
+            <aside className="flex min-h-0 w-[320px] shrink-0 flex-col overflow-hidden border-r border-subtle bg-panel">
               <div className="flex items-center justify-between border-b border-subtle px-3 py-2.5">
                 <span className="text-[0.8rem] font-bold capitalize">
                   {activeRailTab}
@@ -2866,7 +2866,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleAddText('heading')}
-                      className="w-full cursor-pointer rounded-[10px] border border-subtle bg-panel-elevated p-3 text-left text-[1.15rem] font-extrabold text-white transition-colors hover:bg-hover"
+                      className="w-full cursor-pointer rounded-[10px] border border-subtle bg-panel-elevated p-3 text-left text-[1.15rem] font-extrabold text-text-primary transition-colors hover:bg-hover"
                     >
                       Add a heading
                     </button>
@@ -2874,7 +2874,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                       <button
                         type="button"
                         onClick={handleAddParticipantWidget}
-                        className="w-full cursor-pointer rounded-[10px] border border-amber-400/45 bg-amber-400/12 px-3 py-2.5 text-left text-[0.84rem] font-bold text-amber-200 transition-colors hover:bg-amber-400/20"
+                        className="w-full cursor-pointer rounded-[10px] border border-amber-500/45 bg-amber-400/12 px-3 py-2.5 text-left text-[0.84rem] font-bold text-amber-800 transition-colors hover:bg-amber-400/20 dark:text-amber-200"
                       >
                         + Speaker Name / Title
                       </button>
@@ -2882,14 +2882,14 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleAddText('subheading')}
-                      className="w-full cursor-pointer rounded-[10px] border border-subtle bg-panel-elevated px-3 py-2.5 text-left text-[0.92rem] font-semibold text-slate-200 transition-colors hover:bg-hover"
+                      className="w-full cursor-pointer rounded-[10px] border border-subtle bg-panel-elevated px-3 py-2.5 text-left text-[0.92rem] font-semibold text-text-primary transition-colors hover:bg-hover"
                     >
                       Add a subheading
                     </button>
                     <button
                       type="button"
                       onClick={() => handleAddText('body')}
-                      className="w-full cursor-pointer rounded-[10px] border border-subtle bg-panel-elevated px-3 py-2.5 text-left text-[0.78rem] font-normal text-slate-300 transition-colors hover:bg-hover"
+                      className="w-full cursor-pointer rounded-[10px] border border-subtle bg-panel-elevated px-3 py-2.5 text-left text-[0.78rem] font-normal text-text-secondary transition-colors hover:bg-hover"
                     >
                       Add a little bit of body text
                     </button>
@@ -3596,7 +3596,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                     <button
                       type="button"
                       onClick={() => glbFileRef.current?.click()}
-                      className={cn(BTN_CLS, 'w-full border-violet-400/45 p-2.5 text-violet-200 hover:bg-hover')}
+                      className={cn(BTN_CLS, 'w-full border-violet-500/45 p-2.5 text-violet-700 hover:bg-hover dark:text-violet-200')}
                       title="Import a binary glTF (.glb) 3D model"
                     >
                       <Box size={14} /> Upload 3D Model (.glb)
@@ -3706,7 +3706,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                           onClick={() => void loadCommunityTemplates()}
                           disabled={templatesLoading}
                           title="Refresh templates"
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-subtle bg-white/5 px-2 py-1 text-[0.7rem] text-slate-300 hover:bg-white/10 disabled:opacity-50"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-subtle bg-panel-elevated px-2 py-1 text-[0.7rem] text-text-secondary hover:bg-hover hover:text-text-primary disabled:opacity-50"
                         >
                           <RefreshCw size={12} className={templatesLoading ? 'animate-spin' : ''} />
                           Refresh
@@ -3729,8 +3729,8 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                     </div>
 
                     {submitFormOpen && (
-                      <div className="flex flex-col gap-2 rounded-lg border border-violet-500/40 bg-violet-950/25 p-2.5">
-                        <div className="text-[0.74rem] font-semibold text-violet-200">
+                      <div className="flex flex-col gap-2 rounded-lg border border-violet-500/40 bg-violet-500/10 p-2.5 dark:bg-violet-950/25">
+                        <div className="text-[0.74rem] font-semibold text-violet-700 dark:text-violet-200">
                           Share Current Slide as Template
                         </div>
                         <input
@@ -3739,14 +3739,14 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                           onChange={(e) => setSubmitTitle(e.target.value)}
                           placeholder="Template title (e.g. Easter Welcome)"
                           maxLength={80}
-                          className="rounded-md border border-subtle bg-slate-950 px-2.5 py-1.5 text-[0.76rem] text-slate-100 outline-none focus:border-violet-400"
+                          className="rounded-md border border-subtle bg-panel-elevated px-2.5 py-1.5 text-[0.76rem] text-text-primary outline-none focus:border-violet-500"
                         />
                         <select
                           value={submitCategory}
                           onChange={(e) => setSubmitCategory(e.target.value as TemplateCategory | '')}
                           className={cn(
-                            'rounded-md border border-subtle bg-slate-950 px-2.5 py-1.5 text-[0.74rem] outline-none focus:border-violet-400',
-                            submitCategory ? 'text-slate-100' : 'text-slate-400'
+                            'rounded-md border border-subtle bg-panel-elevated px-2.5 py-1.5 text-[0.74rem] outline-none focus:border-violet-500',
+                            submitCategory ? 'text-text-primary' : 'text-text-muted'
                           )}
                         >
                           <option value="" disabled>
@@ -3767,7 +3767,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                             onChange={(e) => setSubmitAuthorName(e.target.value)}
                             placeholder="Your name"
                             maxLength={40}
-                            className="rounded-md border border-subtle bg-slate-950 px-2.5 py-1.5 text-[0.74rem] text-slate-100 outline-none focus:border-violet-400"
+                            className="rounded-md border border-subtle bg-panel-elevated px-2.5 py-1.5 text-[0.74rem] text-text-primary outline-none focus:border-violet-500"
                           />
                           <input
                             type="text"
@@ -3775,14 +3775,14 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                             onChange={(e) => setSubmitAuthorCentro(e.target.value)}
                             placeholder="Centro"
                             maxLength={40}
-                            className="rounded-md border border-subtle bg-slate-950 px-2.5 py-1.5 text-[0.74rem] text-slate-100 outline-none focus:border-violet-400"
+                            className="rounded-md border border-subtle bg-panel-elevated px-2.5 py-1.5 text-[0.74rem] text-text-primary outline-none focus:border-violet-500"
                           />
                         </div>
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => setSubmitFormOpen(false)}
-                            className="cursor-pointer rounded-md border border-subtle bg-transparent px-2.5 py-1 text-[0.72rem] text-slate-300 hover:bg-white/5"
+                            className="cursor-pointer rounded-md border border-subtle bg-transparent px-2.5 py-1 text-[0.72rem] text-text-secondary hover:bg-hover hover:text-text-primary"
                           >
                             Cancel
                           </button>
@@ -3909,8 +3909,8 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                         className={cn(
                           'flex items-start gap-1.5 rounded-lg border px-2.5 py-2 text-[0.74rem]',
                           submitFeedback.kind === 'ok'
-                            ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
-                            : 'border-rose-500/40 bg-rose-950/30 text-rose-200'
+                            ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-200'
+                            : 'border-rose-500/40 bg-rose-500/12 text-rose-700 dark:bg-rose-950/30 dark:text-rose-200'
                         )}
                       >
                         {submitFeedback.kind === 'ok' && <CheckCircle2 size={14} className="mt-0.5 shrink-0" />}
@@ -3929,7 +3929,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                               'cursor-pointer rounded-full border px-2 py-0.5 text-[0.68rem] transition-colors',
                               templateCategoryFilter === cat
                                 ? 'border-violet-400 bg-violet-600/30 font-semibold text-violet-100'
-                                : 'border-subtle bg-white/5 text-slate-300 hover:bg-white/10'
+                                : 'border-subtle bg-panel-elevated text-text-secondary hover:bg-hover hover:text-text-primary'
                             )}
                           >
                             {cat}
@@ -3939,7 +3939,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                     </div>
 
                     {templatesError && (
-                      <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-2.5 py-2 text-[0.74rem] text-rose-200">
+                      <div className="rounded-lg border border-rose-500/40 bg-rose-500/12 px-2.5 py-2 text-[0.74rem] text-rose-700 dark:bg-rose-950/30 dark:text-rose-200">
                         {templatesError}
                       </div>
                     )}
@@ -4007,9 +4007,9 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                                     setApplyingTemplateId(null);
                                   }
                                 }}
-                                className="group flex cursor-pointer flex-col overflow-hidden rounded-lg border border-subtle bg-slate-950/70 text-left transition-colors hover:border-violet-400 disabled:cursor-wait disabled:opacity-80"
+                                className="group flex cursor-pointer flex-col overflow-hidden rounded-lg border border-subtle bg-panel-elevated text-left transition-colors hover:border-violet-500 disabled:cursor-wait disabled:opacity-80"
                               >
-                                <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
+                                <div className="relative aspect-video w-full overflow-hidden bg-app">
                                   {isApplying && (
                                     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5 bg-slate-950/75 backdrop-blur-[1px]">
                                       <RefreshCw size={20} className="animate-spin text-violet-300" />
@@ -4029,7 +4029,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                                     />
                                   ) : (
                                     <div
-                                      className="flex h-full w-full items-center justify-center text-[0.72rem] text-slate-300"
+                                      className="flex h-full w-full items-center justify-center text-[0.72rem] text-slate-200"
                                       style={{
                                         background:
                                           tpl.slide.backgroundGradient ||
@@ -4045,10 +4045,10 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                                   </span>
                                 </div>
                                 <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-                                  <span className="truncate text-[0.75rem] font-semibold text-slate-100">
+                                  <span className="truncate text-[0.75rem] font-semibold text-text-primary">
                                     {tpl.title}
                                   </span>
-                                  <span className="shrink-0 text-[0.66rem] text-slate-400">
+                                  <span className="shrink-0 text-[0.66rem] text-text-muted">
                                     by {tpl.author || 'Community'}
                                   </span>
                                 </div>
@@ -4187,7 +4187,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
           {/* Center Studio Column: Contextual Top Toolbar + Stage + Bottom Slide Filmstrip */}
           <div className="relative flex min-w-0 flex-1 flex-col">
             {/* Reserved Single-Row Slot for Dynamic Formatting Toolbar (keeps canvas size steady) */}
-            <div className="relative z-[60] flex h-[48px] shrink-0 items-end justify-center bg-[#070a11] px-3 pb-0">
+            <div className="relative z-[60] flex h-[48px] shrink-0 items-end justify-center bg-app px-3 pb-0">
               {(selectedElements.length > 0 ||
                 (studioMode && selectedStudioBox) ||
                 backgroundSelected) && (
@@ -5666,7 +5666,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                 flex: 1,
                 minHeight: 0,
                 containerType: 'size',
-                background: '#070a11',
+                background: 'var(--bg-app)',
                 display: 'flex',
                 alignItems: 'flex-start',
                 justifyContent: 'center',
@@ -5688,7 +5688,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                 borderRadius: '8px',
                 outline: backgroundSelected && selectedElIds.length === 0 ? '2px solid #38bdf8' : 'none',
                 outlineOffset: '0px',
-                boxShadow: '0 16px 48px rgba(0, 0, 0, 0.7)',
+                boxShadow: '0 14px 40px light-dark(rgba(15, 23, 42, 0.2), rgba(0, 0, 0, 0.7))',
                 overflow: 'hidden',
                 userSelect: 'none',
                 flexShrink: 0
@@ -8136,7 +8136,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
             {!studioMode && !singleSlideOnly && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="flex h-[68px] shrink-0 items-center gap-2 overflow-x-auto border-t border-subtle bg-slate-900 px-3.5 py-2"
+              className="flex h-[68px] shrink-0 items-center gap-2 overflow-x-auto border-t border-subtle bg-panel px-3.5 py-2"
             >
               {slides.map((s, idx) => {
                 const isActive = idx === activeSlideIdx;
@@ -8220,8 +8220,8 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                     />
                     <span
                       className={cn(
-                        'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[0.7rem] font-bold text-white',
-                        isActive ? 'bg-violet-600' : 'bg-white/8'
+                        'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[0.7rem] font-bold',
+                        isActive ? 'bg-violet-600 text-white' : 'bg-hover text-text-primary'
                       )}
                     >
                       {idx + 1}
@@ -8287,7 +8287,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                           setSlides(nextSlides);
                           setActiveSlideIdx(Math.max(0, Math.min(activeSlideIdx, nextSlides.length - 1)));
                         }}
-                        className="cursor-pointer border-0 bg-transparent p-0.5 text-red-300 opacity-80 hover:opacity-100"
+                        className="cursor-pointer border-0 bg-transparent p-0.5 text-red-600 opacity-80 hover:opacity-100 dark:text-red-300"
                         title={t.editor.delete}
                       >
                         <Trash2 size={12} />
@@ -8309,7 +8309,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                   setEditingTextId(null);
                   pushHistory(nextSlides, bgRef.current);
                 }}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-[5px] rounded-[9px] border border-dashed border-violet-500/55 bg-violet-600/12 px-3.5 py-2 text-[0.78rem] font-bold text-violet-200 transition-colors hover:bg-violet-600/22"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-[5px] rounded-[9px] border border-dashed border-violet-500/55 bg-violet-600/12 px-3.5 py-2 text-[0.78rem] font-bold text-violet-700 transition-colors hover:bg-violet-600/22 dark:text-violet-200"
               >
                 <Plus size={14} /> Add Slide
               </button>

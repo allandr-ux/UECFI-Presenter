@@ -358,7 +358,7 @@ export const NameplateStyleDrawer: React.FC<NameplateStyleDrawerProps> = ({
                                   'flex flex-col gap-2 rounded-xl border p-2.5 text-left transition-colors',
                                   isActive
                                     ? 'border-violet-400 bg-violet-500/15'
-                                    : 'border-subtle bg-panel-elevated hover:border-white/25 hover:bg-hover'
+                                    : 'border-subtle bg-panel-elevated hover:border-accent/50 hover:bg-hover'
                                 )}
                               >
                                 <div className="flex items-center justify-between gap-2">
@@ -366,7 +366,7 @@ export const NameplateStyleDrawer: React.FC<NameplateStyleDrawerProps> = ({
                                     {opt.label}
                                   </span>
                                   {isActive && (
-                                    <span className="rounded bg-violet-500/25 px-1.5 py-0.5 text-[0.65rem] font-bold text-violet-200">
+                                    <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[0.65rem] font-bold text-violet-700 dark:bg-violet-500/25 dark:text-violet-200">
                                       Active
                                     </span>
                                   )}
@@ -399,7 +399,7 @@ export const NameplateStyleDrawer: React.FC<NameplateStyleDrawerProps> = ({
                                     className={cn(
                                       'border-0 bg-transparent px-1 py-0 text-[0.65rem] font-semibold transition-opacity',
                                       customized
-                                        ? 'cursor-pointer text-violet-300 hover:text-violet-100'
+                                        ? 'cursor-pointer text-violet-700 hover:text-violet-900 dark:text-violet-300 dark:hover:text-violet-100'
                                         : 'cursor-default text-text-muted opacity-35'
                                     )}
                                   >
@@ -483,7 +483,7 @@ export const NameplateStyleDrawer: React.FC<NameplateStyleDrawerProps> = ({
                                             widgetAccentColor: preset.accentColor
                                           })
                                         }
-                                        className="border-0 bg-transparent p-0 text-[0.68rem] font-semibold text-violet-300 hover:text-violet-100"
+                                        className="border-0 bg-transparent p-0 text-[0.68rem] font-semibold text-violet-700 hover:text-violet-900 dark:text-violet-300 dark:hover:text-violet-100"
                                       >
                                         Reset All
                                       </button>

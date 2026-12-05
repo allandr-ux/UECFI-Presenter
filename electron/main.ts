@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, net, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeTheme, net, powerSaveBlocker, protocol, safeStorage, screen, session, shell, systemPreferences } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -252,6 +252,27 @@ function loadRendererView(
   win.loadFile(path.join(distDir, 'index.html'), { query });
 }
 
+function getOperatorBgColor(): string {
+  return nativeTheme.shouldUseDarkColors ? '#0b0f17' : '#eef2f7';
+}
+
+function getAboutBgColor(): string {
+  return nativeTheme.shouldUseDarkColors ? '#131924' : '#ffffff';
+}
+
+/**
+ * Keeps Electron window backing colors aligned with the active light/dark theme
+ * so resizes and newly opened About windows never flash the wrong color.
+ */
+function syncWindowThemeColors() {
+  if (operatorWindow && !operatorWindow.isDestroyed()) {
+    operatorWindow.setBackgroundColor(getOperatorBgColor());
+  }
+  if (aboutWindow && !aboutWindow.isDestroyed()) {
+    aboutWindow.setBackgroundColor(getAboutBgColor());
+  }
+}
+
 function openAboutWindow() {
   if (aboutWindow && !aboutWindow.isDestroyed()) {
     aboutWindow.focus();
@@ -265,7 +286,7 @@ function openAboutWindow() {
     maximizable: false,
     fullscreenable: false,
     autoHideMenuBar: true,
-    backgroundColor: '#111622',
+    backgroundColor: getAboutBgColor(),
     title: 'About UECFI Presenter',
     ...(operatorWindow && !operatorWindow.isDestroyed() ? { parent: operatorWindow } : {}),
     webPreferences: {
@@ -318,7 +339,7 @@ function createOperatorWindow() {
     height: 860,
     minWidth: 1024,
     minHeight: 680,
-    backgroundColor: '#0b0f17',
+    backgroundColor: getOperatorBgColor(),
     title: 'UECFI Presenter',
     // Hide the Windows menu bar by default so Alt-drag in the Slide Builder doesn't
     // steal keyboard focus to the menu bar; ignored on macOS.
@@ -1220,6 +1241,14 @@ app.whenReady().then(async () => {
     }, 6000);
     if (updateCheckTimer.unref) updateCheckTimer.unref();
   }
+
+  ipcMain.on('theme:set', (_event, mode: unknown) => {
+    if (mode === 'system' || mode === 'light' || mode === 'dark') {
+      nativeTheme.themeSource = mode;
+      syncWindowThemeColors();
+    }
+  });
+  nativeTheme.on('updated', syncWindowThemeColors);
 
   createOperatorWindow();
 

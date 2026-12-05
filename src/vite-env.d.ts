@@ -91,6 +91,7 @@ export interface PresenterAPI {
   downloadUpdate?: () => Promise<UpdateStatus>;
   installUpdate?: () => Promise<void>;
   onUpdateStatus?: (callback: (status: UpdateStatus) => void) => () => void;
+  setThemeSource?: (mode: 'system' | 'light' | 'dark') => void;
 }
 
 declare global {

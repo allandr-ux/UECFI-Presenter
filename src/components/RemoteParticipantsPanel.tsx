@@ -269,7 +269,7 @@ export const RemoteParticipantsPanel: React.FC<RemoteParticipantsPanelProps> = (
           <button
             type="button"
             onClick={() => setInviteModalOpen(true)}
-            className="inline-flex items-center gap-[5px] rounded-[7px] border border-emerald-400/45 bg-emerald-400/14 px-[9px] py-1 text-[0.75rem] font-semibold text-emerald-300 transition-colors hover:bg-emerald-400/22"
+            className="inline-flex items-center gap-[5px] rounded-[7px] border border-emerald-400/45 bg-emerald-400/14 px-[9px] py-1 text-[0.75rem] font-semibold text-emerald-700 dark:text-emerald-300 transition-colors hover:bg-emerald-400/22"
             title="Invite a remote guest speaker"
           >
             <UserPlus size={12} /> Invite Guest
@@ -277,7 +277,7 @@ export const RemoteParticipantsPanel: React.FC<RemoteParticipantsPanelProps> = (
           <button
             type="button"
             onClick={onOpenStudioEditor}
-            className="inline-flex items-center gap-[5px] rounded-[7px] border border-sky-400/45 bg-sky-400/14 px-[9px] py-1 text-[0.75rem] font-semibold text-sky-300 transition-colors hover:bg-sky-400/22"
+            className="inline-flex items-center gap-[5px] rounded-[7px] border border-sky-400/45 bg-sky-400/14 px-[9px] py-1 text-[0.75rem] font-semibold text-sky-700 dark:text-sky-300 transition-colors hover:bg-sky-400/22"
             title="Customize Video Stage Studio Layout"
           >
             <Paintbrush size={12} /> Customize Studio
@@ -290,7 +290,7 @@ export const RemoteParticipantsPanel: React.FC<RemoteParticipantsPanelProps> = (
             className={cn(
               'inline-flex items-center justify-center rounded-[7px] border px-[7px] py-1 transition-colors',
               minimized
-                ? 'border-sky-400/50 bg-sky-400/18 text-sky-300'
+                ? 'border-sky-400/50 bg-sky-400/18 text-sky-700 dark:text-sky-300'
                 : 'border-subtle bg-panel-elevated text-text-primary hover:bg-hover'
             )}
           >
@@ -325,7 +325,7 @@ export const RemoteParticipantsPanel: React.FC<RemoteParticipantsPanelProps> = (
                   className={cn(
                     'flex w-[64px] shrink-0 flex-col items-center justify-center gap-1 rounded-[10px] border px-1 py-1 transition-colors',
                     isAuto
-                      ? 'border-blue-500 bg-blue-600/22 text-blue-300'
+                      ? 'border-blue-500 bg-blue-600/22 text-blue-700 dark:text-blue-300'
                       : 'border-subtle bg-panel-elevated text-text-secondary hover:bg-hover'
                   )}
                 >
@@ -577,7 +577,7 @@ export const RemoteParticipantsPanel: React.FC<RemoteParticipantsPanelProps> = (
                       className={cn(
                         'shrink-0 rounded-[5px] border-0 px-[7px] py-0.5 text-[0.68rem] font-bold transition-colors',
                         isLive
-                          ? 'bg-red-500/22 text-red-300 hover:bg-red-500/32'
+                          ? 'bg-red-500/22 text-red-700 dark:text-red-300 hover:bg-red-500/32'
                           : 'bg-green-600 text-white hover:bg-green-500'
                       )}
                     >
@@ -623,7 +623,7 @@ export const RemoteParticipantsPanel: React.FC<RemoteParticipantsPanelProps> = (
               <div className="flex min-w-0 flex-1 flex-col gap-2 text-xs">
                 <div className="flex flex-col gap-0.5">
                   <span className="text-[0.7rem] font-semibold text-text-muted">Remote Portal</span>
-                  <span className="truncate font-mono text-xs font-semibold text-blue-300" title={relayBaseUrl}>
+                  <span className="truncate font-mono text-xs font-semibold text-blue-700 dark:text-blue-300" title={relayBaseUrl}>
                     {relayBaseUrl}
                   </span>
                 </div>
@@ -645,7 +645,7 @@ export const RemoteParticipantsPanel: React.FC<RemoteParticipantsPanelProps> = (
                 Guest Join Link
               </span>
               <div className="flex items-center gap-1.5">
-                <code className="min-w-0 flex-1 truncate rounded-lg border border-subtle bg-app px-2.5 py-2 text-[0.75rem] text-blue-300">
+                <code className="min-w-0 flex-1 truncate rounded-lg border border-subtle bg-app px-2.5 py-2 text-[0.75rem] text-blue-700 dark:text-blue-300">
                   {inviteUrl}
                 </code>
                 <button
@@ -665,7 +665,7 @@ export const RemoteParticipantsPanel: React.FC<RemoteParticipantsPanelProps> = (
                 </button>
               </div>
               {!centroCode && (
-                <span className="text-[0.71rem] text-amber-300">
+                <span className="text-[0.71rem] text-amber-700 dark:text-amber-300">
                   Tip: Set your Centro Code in Settings → Video Feeds to include it in the invite.
                 </span>
               )}
@@ -675,7 +675,7 @@ export const RemoteParticipantsPanel: React.FC<RemoteParticipantsPanelProps> = (
               <button
                 type="button"
                 onClick={() => handleCopyInvite('message')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-colors hover:bg-emerald-500/25"
               >
                 {copiedField === 'message' ? (
                   <>

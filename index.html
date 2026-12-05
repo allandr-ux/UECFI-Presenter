@@ -3,8 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- Declare dark color scheme early to prevent white flash on load -->
-    <meta name="color-scheme" content="dark" />
+    <!-- Declare support for light and dark themes and apply any stored override before first paint to prevent FOUC -->
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var savedScheme = localStorage.getItem('uecfi_color_scheme');
+        if (savedScheme === 'light' || savedScheme === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').setAttribute('content', savedScheme);
+        }
+      } catch (e) {}
+    </script>
     <title>UECFI Presenter</title>
   </head>
   <body>

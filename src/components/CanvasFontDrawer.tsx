@@ -73,7 +73,7 @@ const LazyFontRow: React.FC<LazyFontRowProps> = ({
       className={cn(
         'flex w-full cursor-pointer items-center justify-between rounded-lg border-0 px-2.5 py-2 text-left text-[0.9rem] transition-colors',
         isCurrent
-          ? 'bg-violet-500/20 font-semibold text-violet-300'
+          ? 'bg-violet-500/20 font-semibold text-violet-700 dark:text-violet-300'
           : 'bg-transparent text-text-primary hover:bg-hover'
       )}
       style={{ fontFamily: font.value }}
@@ -253,7 +253,7 @@ export const CanvasFontDrawer: React.FC<CanvasFontDrawerProps> = ({
               className={cn(
                 'shrink-0 cursor-pointer rounded-lg border px-2.5 py-1 text-[0.73rem] font-semibold transition-colors',
                 active
-                  ? 'border-violet-500 bg-violet-500/20 text-violet-300'
+                  ? 'border-violet-500 bg-violet-500/20 text-violet-700 dark:text-violet-300'
                   : 'border-subtle bg-panel-elevated text-text-secondary hover:text-text-primary'
               )}
             >

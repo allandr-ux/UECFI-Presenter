@@ -716,7 +716,7 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
                   setActiveCategory('graphics');
                   void runGraphicSearch(searchQuery);
                 }}
-                className="cursor-pointer border-0 bg-transparent text-[0.72rem] font-semibold text-blue-300 hover:underline"
+                className="cursor-pointer border-0 bg-transparent text-[0.72rem] font-semibold text-blue-700 hover:underline dark:text-blue-300"
               >
                 See all
               </button>
@@ -814,7 +814,7 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
                   setActiveCategory('photos');
                   void runPhotoSearch(searchQuery, photoType, 1);
                 }}
-                className="cursor-pointer border-0 bg-transparent text-[0.72rem] font-semibold text-blue-300 hover:underline"
+                className="cursor-pointer border-0 bg-transparent text-[0.72rem] font-semibold text-blue-700 hover:underline dark:text-blue-300"
               >
                 See all
               </button>
@@ -919,7 +919,7 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
                 setShapeSearchQuery('');
                 setActiveCategory(null);
               }}
-              className="inline-flex cursor-pointer items-center gap-[5px] border-0 bg-transparent px-0 py-0.5 text-[0.8rem] font-bold text-slate-300 hover:text-white"
+              className="inline-flex cursor-pointer items-center gap-[5px] border-0 bg-transparent px-0 py-0.5 text-[0.8rem] font-bold text-text-secondary hover:text-text-primary"
             >
               <ArrowLeft size={15} />
               <span className="capitalize">
@@ -942,7 +942,7 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
                     // Ignore
                   }
                 }}
-                className="cursor-pointer border-0 bg-transparent text-[0.72rem] font-semibold text-red-300 hover:text-red-200"
+                className="cursor-pointer border-0 bg-transparent text-[0.72rem] font-semibold text-red-600 hover:text-red-700 dark:text-red-300 dark:hover:text-red-200"
               >
                 Clear
               </button>
@@ -1203,7 +1203,7 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
                     className={cn(
                       'cursor-pointer rounded-full border border-subtle px-2 py-[3px] text-[0.68rem] font-semibold transition-colors',
                       graphicQuery.toLowerCase() === chip
-                        ? 'bg-violet-600/28 text-violet-200'
+                        ? 'bg-violet-600/20 text-violet-700 dark:bg-violet-600/28 dark:text-violet-200'
                         : 'bg-panel-elevated text-text-secondary hover:bg-hover'
                     )}
                   >
@@ -1263,7 +1263,7 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
                       className={cn(
                         'cursor-pointer rounded-full border border-subtle px-2 py-[3px] text-[0.68rem] font-semibold capitalize transition-colors',
                         animFilter === cat
-                          ? 'bg-emerald-600/28 text-emerald-300'
+                          ? 'bg-emerald-600/20 text-emerald-700 dark:bg-emerald-600/28 dark:text-emerald-300'
                           : 'bg-panel-elevated text-text-secondary hover:bg-hover'
                       )}
                     >
@@ -1423,7 +1423,7 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
                     className={cn(
                       'cursor-pointer rounded-full border border-subtle px-[7px] py-[3px] text-[0.67rem] font-semibold transition-colors',
                       photoQuery.toLowerCase() === chip
-                        ? 'bg-blue-600/28 text-blue-300'
+                        ? 'bg-blue-600/20 text-blue-700 dark:bg-blue-600/28 dark:text-blue-300'
                         : 'bg-panel-elevated text-text-secondary hover:bg-hover'
                     )}
                   >
@@ -1433,7 +1433,7 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
               </div>
 
               {photoError && (
-                <div className="text-[0.72rem] text-red-300">{photoError}</div>
+                <div className="text-[0.72rem] text-red-600 dark:text-red-300">{photoError}</div>
               )}
 
               <div

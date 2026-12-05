@@ -59,7 +59,7 @@ function highlightText(text: string, terms: string[]): React.ReactNode {
     idx % 2 === 1 ? (
       <mark
         key={idx}
-        className="rounded-[3px] bg-amber-400/25 px-0.5 text-amber-200"
+        className="rounded-[3px] bg-amber-400/25 px-0.5 text-amber-800 dark:text-amber-200"
       >
         {part}
       </mark>
@@ -527,7 +527,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <strong className="text-[0.86rem] text-blue-300">
+            <strong className="text-[0.86rem] text-blue-700 dark:text-blue-300">
               {res.bookName} {res.chapterNum}:{res.verseNum}
             </strong>
             {group.aiReason ? (
@@ -547,7 +547,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
               type="button"
               onClick={() => handleGoLive(res)}
               title="Project verse immediately"
-              className="inline-flex items-center gap-1 rounded-md border border-accent bg-blue-500/18 px-[9px] py-1 text-[0.73rem] font-bold text-blue-300 transition-colors hover:bg-blue-500/28"
+              className="inline-flex items-center gap-1 rounded-md border border-accent bg-blue-500/18 px-[9px] py-1 text-[0.73rem] font-bold text-blue-700 dark:text-blue-300 transition-colors hover:bg-blue-500/28"
             >
               <Play size={11} />
               Go Live
@@ -574,7 +574,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
         </div>
 
         {group.aiReason && (
-          <div className="text-[0.76rem] italic text-amber-200">
+          <div className="text-[0.76rem] italic text-amber-800 dark:text-amber-200">
             {group.aiReason}
           </div>
         )}
@@ -593,7 +593,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
               )}
             >
               {!group.aiReason && (
-                <span className="text-[0.7rem] font-bold text-blue-300">
+                <span className="text-[0.7rem] font-bold text-blue-700 dark:text-blue-300">
                   {group.primaryEntry.bible.title}
                 </span>
               )}
@@ -605,7 +605,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
           {group.secondaryEntry && (
             <div className="flex flex-col gap-1">
               {!group.aiReason && (
-                <span className="text-[0.7rem] font-bold text-green-300">
+                <span className="text-[0.7rem] font-bold text-green-700 dark:text-green-300">
                   {group.secondaryEntry.bible.title}
                 </span>
               )}
@@ -689,7 +689,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
             onClick={() => handleAiSearch()}
             disabled={!rawQuery.trim() || aiLoading}
             title="Ask AI to find passages matching a description or story"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] border border-amber-400/55 bg-amber-500/16 px-3.5 py-2.5 text-[0.82rem] font-bold text-amber-200 transition-colors hover:bg-amber-500/24 disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] border border-amber-400/55 bg-amber-500/16 px-3.5 py-2.5 text-[0.82rem] font-bold text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-500/24 disabled:opacity-50"
           >
             <Sparkles size={14} />
             {aiLoading ? 'Searching AI...' : 'Ask AI'}
@@ -703,8 +703,8 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
             className={cn(
               'inline-flex shrink-0 items-center justify-center rounded-[10px] border p-2.5 transition-colors',
               hasAnyAiKey
-                ? 'border-emerald-400/40 bg-emerald-500/12 text-emerald-300 hover:bg-emerald-500/20'
-                : 'border-amber-400/45 bg-amber-500/12 text-amber-300 hover:bg-amber-500/20'
+                ? 'border-emerald-400/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                : 'border-amber-400/45 bg-amber-500/12 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
             )}
           >
             <KeyRound size={15} />
@@ -718,7 +718,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
             className={cn(
               'rounded-full border px-2.5 py-1 text-[0.73rem] font-semibold transition-colors',
               bibleFilter === 'all'
-                ? 'border-accent bg-blue-500/20 text-blue-300'
+                ? 'border-accent bg-blue-500/20 text-blue-700 dark:text-blue-300'
                 : 'border-subtle bg-panel-elevated text-text-secondary hover:bg-hover'
             )}
           >
@@ -734,7 +734,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
                 className={cn(
                   'rounded-full border px-2.5 py-1 text-[0.73rem] font-semibold transition-colors',
                   active
-                    ? 'border-accent bg-blue-500/20 text-blue-300'
+                    ? 'border-accent bg-blue-500/20 text-blue-700 dark:text-blue-300'
                     : 'border-subtle bg-panel-elevated text-text-secondary hover:bg-hover'
                 )}
               >
@@ -748,7 +748,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
       {/* Results Area */}
       <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-3.5">
         {aiError && (
-          <div className="rounded-lg border border-red-500/45 bg-red-500/12 px-3 py-2.5 text-[0.8rem] text-red-300">
+          <div className="rounded-lg border border-red-500/45 bg-red-500/12 px-3 py-2.5 text-[0.8rem] text-red-700 dark:text-red-300">
             {aiError}
           </div>
         )}
@@ -774,7 +774,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
                 key={`unmatched-${idx}`}
                 className="rounded-lg border border-dashed border-subtle px-3 py-2.5 text-[0.8rem] text-text-secondary"
               >
-                <strong className="text-amber-200">
+                <strong className="text-amber-800 dark:text-amber-200">
                   {sugg.book} {sugg.chapter}:{sugg.verseStart}
                   {sugg.verseEnd > sugg.verseStart ? `-${sugg.verseEnd}` : ''}
                 </strong>{' '}
@@ -790,7 +790,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
               Intelligent Search &amp; AI Lookup
             </div>
             <div className="text-[0.8rem] leading-normal">
-              Type a reference or keywords for instant local search, or describe what you are looking for and click <strong className="text-amber-200">Ask AI</strong>.
+              Type a reference or keywords for instant local search, or describe what you are looking for and click <strong className="text-amber-800 dark:text-amber-200">Ask AI</strong>.
             </div>
             <div className="mt-1 flex flex-wrap justify-center gap-2">
               {[
@@ -809,7 +809,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
                       handleAiSearch(sample);
                     }
                   }}
-                  className="rounded-full border border-subtle bg-panel px-[11px] py-[5px] text-[0.76rem] font-semibold text-blue-300 transition-colors hover:bg-hover"
+                  className="rounded-full border border-subtle bg-panel px-[11px] py-[5px] text-[0.76rem] font-semibold text-blue-700 dark:text-blue-300 transition-colors hover:bg-hover"
                 >
                   {sample}
                 </button>
@@ -825,7 +825,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
               type="button"
               onClick={() => handleAiSearch()}
               disabled={aiLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/55 bg-amber-500/16 px-3.5 py-[7px] text-[0.8rem] font-bold text-amber-200 transition-colors hover:bg-amber-500/24 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/55 bg-amber-500/16 px-3.5 py-[7px] text-[0.8rem] font-bold text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-500/24 disabled:opacity-50"
             >
               <Sparkles size={14} />
               {aiLoading ? 'Searching with AI...' : 'Find with AI'}
@@ -976,8 +976,8 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
                     className={cn(
                       'rounded-md border px-2 py-1.5 text-[0.73rem] font-semibold',
                       groqTestStatus.ok
-                        ? 'border-emerald-400/45 bg-emerald-500/12 text-emerald-300'
-                        : 'border-red-500/45 bg-red-500/12 text-red-300'
+                        ? 'border-emerald-400/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                        : 'border-red-500/45 bg-red-500/12 text-red-700 dark:text-red-300'
                     )}
                   >
                     {groqTestStatus.message}
@@ -987,7 +987,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
 
               {/* Column 2: Gemini */}
               <div className="flex flex-col gap-2 rounded-[10px] border border-subtle bg-panel p-3">
-                <div className="text-[0.82rem] font-bold text-blue-300">
+                <div className="text-[0.82rem] font-bold text-blue-700 dark:text-blue-300">
                   Gemini
                 </div>
 
@@ -1019,7 +1019,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
                       href="https://aistudio.google.com/api-keys"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-bold text-blue-300 underline"
+                      className="font-bold text-blue-700 dark:text-blue-300 underline"
                     >
                       aistudio.google.com/api-keys
                     </a>
@@ -1077,8 +1077,8 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
                     className={cn(
                       'rounded-md border px-2 py-1.5 text-[0.73rem] font-semibold',
                       geminiTestStatus.ok
-                        ? 'border-emerald-400/45 bg-emerald-500/12 text-emerald-300'
-                        : 'border-red-500/45 bg-red-500/12 text-red-300'
+                        ? 'border-emerald-400/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                        : 'border-red-500/45 bg-red-500/12 text-red-700 dark:text-red-300'
                     )}
                   >
                     {geminiTestStatus.message}

@@ -525,7 +525,7 @@ export const AssetBrowserModal: React.FC<AssetBrowserModalProps> = ({
                   className={cn(
                     'cursor-pointer rounded-full border border-subtle px-2.5 py-1 text-[0.73rem] font-semibold transition-colors',
                     iconQuery.toLowerCase() === chip
-                      ? 'bg-violet-600/25 text-violet-200'
+                      ? 'bg-violet-600/25 text-violet-800 dark:text-violet-200'
                       : 'bg-panel-elevated text-text-secondary hover:bg-hover'
                   )}
                 >
@@ -535,7 +535,7 @@ export const AssetBrowserModal: React.FC<AssetBrowserModalProps> = ({
             </div>
 
             {iconError && (
-              <div className="rounded-lg border border-red-500/35 bg-red-600/14 px-3 py-2 text-[0.78rem] text-red-300">
+              <div className="rounded-lg border border-red-500/35 bg-red-600/14 px-3 py-2 text-[0.78rem] text-red-700 dark:text-red-300">
                 {iconError}
               </div>
             )}
@@ -601,7 +601,7 @@ export const AssetBrowserModal: React.FC<AssetBrowserModalProps> = ({
                     className={cn(
                       'cursor-pointer rounded-full border border-subtle px-3 py-[5px] text-[0.75rem] font-semibold transition-colors',
                       animatedCategory === cat.id
-                        ? 'bg-emerald-600/25 text-emerald-300'
+                        ? 'bg-emerald-600/25 text-emerald-700 dark:text-emerald-300'
                         : 'bg-panel-elevated text-text-secondary hover:bg-hover'
                     )}
                   >
@@ -692,7 +692,7 @@ export const AssetBrowserModal: React.FC<AssetBrowserModalProps> = ({
                       href="https://pixabay.com/api/docs/"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-bold text-blue-300 underline"
+                      className="font-bold text-blue-700 dark:text-blue-300 underline"
                     >
                       pixabay.com/api/docs
                     </a>
@@ -776,7 +776,7 @@ export const AssetBrowserModal: React.FC<AssetBrowserModalProps> = ({
                       className={cn(
                         'cursor-pointer rounded-full border border-subtle px-2.5 py-1 text-[0.73rem] font-semibold transition-colors',
                         stockQuery.toLowerCase() === chip
-                          ? 'bg-blue-600/25 text-blue-300'
+                          ? 'bg-blue-600/25 text-blue-700 dark:text-blue-300'
                           : 'bg-panel-elevated text-text-secondary hover:bg-hover'
                       )}
                     >
@@ -788,7 +788,7 @@ export const AssetBrowserModal: React.FC<AssetBrowserModalProps> = ({
             )}
 
             {stockError && (
-              <div className="rounded-lg border border-red-500/35 bg-red-600/14 px-3 py-2 text-[0.78rem] text-red-300">
+              <div className="rounded-lg border border-red-500/35 bg-red-600/14 px-3 py-2 text-[0.78rem] text-red-700 dark:text-red-300">
                 {stockError}
               </div>
             )}

@@ -12,6 +12,21 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 /*
+ * Route Tailwind's `dark:` variant through the <meta name="color-scheme"> override
+ * (falling back to OS prefers-color-scheme when set to "light dark" / system).
+ */
+@custom-variant dark {
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) & {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) & {
+      @slot;
+    }
+  }
+}
+
+/*
  * Map existing app theme variables into Tailwind v4 design tokens so migrated
  * components can use semantic utilities (e.g. bg-panel, border-subtle, text-text-secondary).
  */
@@ -32,22 +47,138 @@
 }
 
 :root {
-  color-scheme: dark;
-  --bg-app: #0b0f17;
-  --bg-panel: #131924;
-  --bg-panel-elevated: #1b2333;
-  --bg-hover: #222c40;
-  --border-subtle: #273248;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --live-red: #ef4444;
-  --live-green: #22c55e;
-  --warn-amber: #f59e0b;
-  --scrollbar-track: #111622;
-  --scrollbar-thumb: #334155;
+  color-scheme: light dark;
+
+  /* Reflect explicit <meta name="color-scheme"> override in CSS so light-dark() and native UI stay in sync */
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Raw light & dark design tokens */
+  --bg-app-light: #eef2f7;
+  --bg-app-dark: #0b0f17;
+  --bg-panel-light: #ffffff;
+  --bg-panel-dark: #131924;
+  --bg-panel-elevated-light: #f8fafc;
+  --bg-panel-elevated-dark: #1b2333;
+  --bg-hover-light: #e2e8f0;
+  --bg-hover-dark: #222c40;
+  --border-subtle-light: #cbd5e1;
+  --border-subtle-dark: #273248;
+  --text-primary-light: #0f172a;
+  --text-primary-dark: #f1f5f9;
+  --text-secondary-light: #475569;
+  --text-secondary-dark: #94a3b8;
+  --text-muted-light: #64748b;
+  --text-muted-dark: #64748b;
+  --accent-light: #2563eb;
+  --accent-dark: #3b82f6;
+  --accent-hover-light: #1d4ed8;
+  --accent-hover-dark: #2563eb;
+  --live-red-light: #dc2626;
+  --live-red-dark: #ef4444;
+  --live-green-light: #16a34a;
+  --live-green-dark: #22c55e;
+  --warn-amber-light: #d97706;
+  --warn-amber-dark: #f59e0b;
+  --scrollbar-track-light: #e2e8f0;
+  --scrollbar-track-dark: #111622;
+  --scrollbar-thumb-light: #94a3b8;
+  --scrollbar-thumb-dark: #334155;
+
+  /* Modern adaptive tokens driven by computed color-scheme */
+  --bg-app: light-dark(var(--bg-app-light), var(--bg-app-dark));
+  --bg-panel: light-dark(var(--bg-panel-light), var(--bg-panel-dark));
+  --bg-panel-elevated: light-dark(var(--bg-panel-elevated-light), var(--bg-panel-elevated-dark));
+  --bg-hover: light-dark(var(--bg-hover-light), var(--bg-hover-dark));
+  --border-subtle: light-dark(var(--border-subtle-light), var(--border-subtle-dark));
+  --text-primary: light-dark(var(--text-primary-light), var(--text-primary-dark));
+  --text-secondary: light-dark(var(--text-secondary-light), var(--text-secondary-dark));
+  --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+  --accent: light-dark(var(--accent-light), var(--accent-dark));
+  --accent-hover: light-dark(var(--accent-hover-light), var(--accent-hover-dark));
+  --live-red: light-dark(var(--live-red-light), var(--live-red-dark));
+  --live-green: light-dark(var(--live-green-light), var(--live-green-dark));
+  --warn-amber: light-dark(var(--warn-amber-light), var(--warn-amber-dark));
+  --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
+  --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
+
+  /* Fallback for browsers without light-dark() support */
+  @supports not (color: light-dark(white, black)) {
+    --bg-app: var(--bg-app-light);
+    --bg-panel: var(--bg-panel-light);
+    --bg-panel-elevated: var(--bg-panel-elevated-light);
+    --bg-hover: var(--bg-hover-light);
+    --border-subtle: var(--border-subtle-light);
+    --text-primary: var(--text-primary-light);
+    --text-secondary: var(--text-secondary-light);
+    --text-muted: var(--text-muted-light);
+    --accent: var(--accent-light);
+    --accent-hover: var(--accent-hover-light);
+    --live-red: var(--live-red-light);
+    --live-green: var(--live-green-light);
+    --warn-amber: var(--warn-amber-light);
+    --scrollbar-track: var(--scrollbar-track-light);
+    --scrollbar-thumb: var(--scrollbar-thumb-light);
+
+    @media (prefers-color-scheme: dark) {
+      --bg-app: var(--bg-app-dark);
+      --bg-panel: var(--bg-panel-dark);
+      --bg-panel-elevated: var(--bg-panel-elevated-dark);
+      --bg-hover: var(--bg-hover-dark);
+      --border-subtle: var(--border-subtle-dark);
+      --text-primary: var(--text-primary-dark);
+      --text-secondary: var(--text-secondary-dark);
+      --text-muted: var(--text-muted-dark);
+      --accent: var(--accent-dark);
+      --accent-hover: var(--accent-hover-dark);
+      --live-red: var(--live-red-dark);
+      --live-green: var(--live-green-dark);
+      --warn-amber: var(--warn-amber-dark);
+      --scrollbar-track: var(--scrollbar-track-dark);
+      --scrollbar-thumb: var(--scrollbar-thumb-dark);
+    }
+
+    &:has(> head > meta[name="color-scheme"][content="dark"]) {
+      --bg-app: var(--bg-app-dark);
+      --bg-panel: var(--bg-panel-dark);
+      --bg-panel-elevated: var(--bg-panel-elevated-dark);
+      --bg-hover: var(--bg-hover-dark);
+      --border-subtle: var(--border-subtle-dark);
+      --text-primary: var(--text-primary-dark);
+      --text-secondary: var(--text-secondary-dark);
+      --text-muted: var(--text-muted-dark);
+      --accent: var(--accent-dark);
+      --accent-hover: var(--accent-hover-dark);
+      --live-red: var(--live-red-dark);
+      --live-green: var(--live-green-dark);
+      --warn-amber: var(--warn-amber-dark);
+      --scrollbar-track: var(--scrollbar-track-dark);
+      --scrollbar-thumb: var(--scrollbar-thumb-dark);
+    }
+
+    &:has(> head > meta[name="color-scheme"][content="light"]) {
+      --bg-app: var(--bg-app-light);
+      --bg-panel: var(--bg-panel-light);
+      --bg-panel-elevated: var(--bg-panel-elevated-light);
+      --bg-hover: var(--bg-hover-light);
+      --border-subtle: var(--border-subtle-light);
+      --text-primary: var(--text-primary-light);
+      --text-secondary: var(--text-secondary-light);
+      --text-muted: var(--text-muted-light);
+      --accent: var(--accent-light);
+      --accent-hover: var(--accent-hover-light);
+      --live-red: var(--live-red-light);
+      --live-green: var(--live-green-light);
+      --warn-amber: var(--warn-amber-light);
+      --scrollbar-track: var(--scrollbar-track-light);
+      --scrollbar-thumb: var(--scrollbar-thumb-light);
+    }
+  }
+
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   accent-color: var(--accent);
 }
@@ -2681,13 +2812,13 @@
     padding: 0;
     max-width: 680px;
     width: min(92vw, 680px);
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    box-shadow: 0 24px 64px light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.65));
   }
 
   dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
-    background: rgba(3, 7, 18, 0.75);
+    background: light-dark(rgba(15, 23, 42, 0.42), rgba(3, 7, 18, 0.75));
     backdrop-filter: blur(4px);
   }
 }

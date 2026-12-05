@@ -204,7 +204,7 @@ export const CanvasColorDrawer: React.FC<CanvasColorDrawerProps> = ({
           'h-7 w-7 cursor-pointer rounded-full border p-0 transition-transform hover:scale-110',
           isActive
             ? 'border-2 border-violet-500 ring-2 ring-violet-400/40'
-            : 'border-white/20'
+            : 'border-black/15 dark:border-white/20'
         )}
         style={{ background: value }}
       />
@@ -219,7 +219,7 @@ export const CanvasColorDrawer: React.FC<CanvasColorDrawerProps> = ({
           <button
             type="button"
             onClick={() => setSubView('main')}
-            className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[0.84rem] font-bold text-text-primary hover:text-white"
+            className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[0.84rem] font-bold text-text-primary hover:text-accent"
           >
             <ArrowLeft size={15} />
             <span>
@@ -294,7 +294,7 @@ export const CanvasColorDrawer: React.FC<CanvasColorDrawerProps> = ({
                   type="button"
                   title="Pick custom color"
                   onClick={() => nativeColorRef.current?.click()}
-                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-white/25 p-0 text-slate-900 shadow-sm transition-transform hover:scale-110"
+                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-black/15 p-0 text-slate-900 shadow-sm transition-transform hover:scale-110 dark:border-white/25"
                   style={{
                     background:
                       'conic-gradient(from 0deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff3b30)'

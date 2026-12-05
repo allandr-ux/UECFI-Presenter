@@ -345,7 +345,7 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
             'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-[5px] text-[0.73rem] font-semibold transition-colors',
             aiSearchOpen
               ? 'border-amber-500 bg-amber-500/28 text-amber-100'
-              : 'border-amber-500/45 bg-amber-500/14 text-amber-300 hover:bg-amber-500/22'
+              : 'border-amber-500/45 bg-amber-500/14 text-amber-700 dark:text-amber-300 hover:bg-amber-500/22'
           )}
         >
           <Sparkles size={13} />
@@ -490,7 +490,7 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
                     setSettingsOpen(false);
                     onOpenCloudBibles();
                   }}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-violet-500/45 bg-violet-600/20 px-3 py-[9px] text-[0.82rem] font-semibold text-violet-200 transition-colors hover:bg-violet-600/35"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-violet-500/45 bg-violet-600/20 px-3 py-[9px] text-[0.82rem] font-semibold text-violet-800 dark:text-violet-200 transition-colors hover:bg-violet-600/35"
                 >
                   <CloudDownload size={15} />
                   Cloud Bibles
@@ -676,7 +676,7 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
                                 type="button"
                                 onClick={() => setConfirmDeleteBibleId(b.id)}
                                 title="Delete Bible"
-                                className="inline-flex cursor-pointer items-center rounded border border-subtle bg-panel-elevated p-1.5 text-rose-300 hover:bg-rose-950/60"
+                                className="inline-flex cursor-pointer items-center rounded border border-subtle bg-panel-elevated p-1.5 text-rose-700 dark:text-rose-300 hover:bg-rose-950/60"
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -707,7 +707,7 @@ function colItemBtnCls(selected: boolean): string {
   return cn(
     'rounded-[5px] border-0 px-1.5 py-[5px] text-left text-[0.75rem] transition-colors',
     selected
-      ? 'bg-blue-500/22 font-bold text-blue-300'
+      ? 'bg-blue-500/22 font-bold text-blue-700 dark:text-blue-300'
       : 'bg-transparent font-normal text-text-primary hover:bg-hover/60'
   );
 }

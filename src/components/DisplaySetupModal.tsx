@@ -11,6 +11,7 @@ import {
   HelpCircle,
   Link,
   Monitor,
+  Moon,
   Plus,
   QrCode,
   Radio,
@@ -18,6 +19,7 @@ import {
   Settings,
   ShieldCheck,
   Smartphone,
+  Sun,
   Trash2,
   Video,
   X
@@ -36,6 +38,7 @@ import type {
 } from '../../shared/types';
 import { useTerminology } from '../hooks/useTerminology';
 import { cn } from '../utils/cn';
+import type { ResolvedColorScheme, ThemePreference } from '../utils/theme';
 
 interface DisplaySetupModalProps {
   open: boolean;
@@ -68,6 +71,9 @@ interface DisplaySetupModalProps {
   onSelectOverflowAngle?: (angleId: string) => void;
   onUpdateOverflowAngles?: (angles: OverflowCameraAngle[]) => void;
   updateStatus?: UpdateStatus | null;
+  themePreference?: ThemePreference;
+  systemColorScheme?: ResolvedColorScheme;
+  onChangeThemePreference?: (next: ThemePreference) => void;
 }
 
 type SettingsTab = 'general' | 'videoFeeds';
@@ -105,7 +111,10 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
   activeOverflowAngleId = '',
   onSelectOverflowAngle,
   onUpdateOverflowAngles,
-  updateStatus = null
+  updateStatus = null,
+  themePreference = 'system',
+  systemColorScheme = 'dark',
+  onChangeThemePreference
 }) => {
   const t = useTerminology();
   const titleId = useId();
@@ -308,7 +317,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-subtle bg-panel px-[22px] py-3.5">
           <div className="flex items-center gap-[9px]">
-            <Settings size={18} color="#93c5fd" />
+            <Settings size={18} className="text-accent" />
             <h2 id={titleId} className="m-0 text-[1.05rem] font-bold">
               Settings
             </h2>
@@ -327,7 +336,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
         <div
           role="tablist"
           aria-label="Settings sections"
-          className="flex gap-1.5 overflow-x-auto border-b border-subtle bg-slate-900/35 px-[22px] pt-1.5"
+          className="flex gap-1.5 overflow-x-auto border-b border-subtle bg-app/70 px-[22px] pt-1.5"
         >
           <button
             type="button"
@@ -360,6 +369,78 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[22px] py-5">
           {activeTab === 'general' && (
             <div className="flex flex-col gap-4">
+              {/* Section 0: Appearance */}
+              {onChangeThemePreference && (
+                <section className="flex flex-col gap-3.5 rounded-xl border border-subtle bg-panel-elevated p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                        {themePreference === 'light' ||
+                        (themePreference === 'system' && systemColorScheme === 'light') ? (
+                          <Sun size={16} />
+                        ) : (
+                          <Moon size={16} />
+                        )}
+                      </div>
+                      <div>
+                        <h3 className="m-0 text-[0.9rem] font-bold text-text-primary">
+                          Appearance
+                        </h3>
+                        <p className="m-0 mt-0.5 text-[0.76rem] text-text-secondary">
+                          Choose the desktop console theme. Projected {t.screens.mainScreen} and Overflow outputs are unaffected.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div
+                      role="radiogroup"
+                      aria-label="Desktop app theme"
+                      className="inline-flex rounded-lg border border-subtle bg-app p-1"
+                    >
+                      {(
+                        [
+                          {
+                            id: 'system' as const,
+                            label: `System (${systemColorScheme === 'light' ? 'Light' : 'Dark'})`,
+                            icon: <Monitor size={13} />
+                          },
+                          {
+                            id: 'light' as const,
+                            label: 'Light',
+                            icon: <Sun size={13} />
+                          },
+                          {
+                            id: 'dark' as const,
+                            label: 'Dark',
+                            icon: <Moon size={13} />
+                          }
+                        ] as const
+                      ).map((opt) => {
+                        const selected = themePreference === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => onChangeThemePreference(opt.id)}
+                            className={cn(
+                              'inline-flex items-center gap-1.5 rounded-md border-0 px-2.5 py-1.5 text-[0.76rem] font-semibold transition-colors',
+                              selected
+                                ? 'bg-accent text-white shadow-xs'
+                                : 'bg-transparent text-text-secondary hover:bg-hover hover:text-text-primary'
+                            )}
+                          >
+                            {opt.icon}
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </section>
+              )}
+
               {/* Section 1: Display Output */}
               <section className="flex flex-col gap-3.5 rounded-xl border border-subtle bg-panel-elevated p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2 border-b border-subtle pb-3">
@@ -500,7 +581,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                 </div>
 
                 {remoteInfo?.serverError && (
-                  <div className="rounded-lg border border-red-500/40 bg-red-600/16 px-2.5 py-2 text-[0.8rem] text-red-300">
+                  <div className="rounded-lg border border-red-500/40 bg-red-600/16 px-2.5 py-2 text-[0.8rem] text-red-700 dark:text-red-300">
                     LAN Remote Server error: {remoteInfo.serverError}
                   </div>
                 )}
@@ -510,7 +591,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                     OBS Browser Source URL
                   </span>
                   <div className="flex items-center gap-2">
-                    <code className="min-w-0 flex-1 break-all rounded-lg border border-subtle bg-app px-2.5 py-2 text-[0.8rem] text-blue-300">
+                    <code className="min-w-0 flex-1 break-all rounded-lg border border-subtle bg-app px-2.5 py-2 text-[0.8rem] text-blue-700 dark:text-blue-300">
                       {remoteInfo?.localUrl ?? 'http://localhost:4850/'}
                     </code>
                     <button
@@ -632,7 +713,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                               onClick={() => {
                                 window.presenterAPI?.revokeWhitelistedDevice(device.id).then(setWhitelistedDevices);
                               }}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-red-500/40 bg-red-600/14 px-[9px] py-[5px] text-[0.75rem] font-semibold text-red-300 transition-colors hover:bg-red-600/24"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-red-500/40 bg-red-600/14 px-[9px] py-[5px] text-[0.75rem] font-semibold text-red-700 dark:text-red-300 transition-colors hover:bg-red-600/24"
                             >
                               <Trash2 size={12} />
                               Revoke
@@ -735,7 +816,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                       className={cn(
                         'rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold',
                         relayDraft.signalingRelayUrl.trim()
-                          ? 'bg-emerald-500/15 text-emerald-300'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                           : 'bg-slate-500/15 text-text-muted'
                       )}
                     >
@@ -1054,8 +1135,8 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                                 className={cn(
                                   'cursor-pointer rounded-lg border border-subtle px-3 py-[7px] text-[0.76rem] font-bold transition-colors',
                                   returnAudioManualUnmute
-                                    ? 'bg-emerald-600/22 text-emerald-300'
-                                    : 'bg-amber-500/18 text-amber-300'
+                                    ? 'bg-emerald-600/22 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-amber-500/18 text-amber-700 dark:text-amber-300'
                                 )}
                               >
                                 {returnAudioManualUnmute
@@ -1139,7 +1220,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                       )}
 
                       {activeReturnFeedHelp && RETURN_FEED_HELP[activeReturnFeedHelp] && (
-                        <div className="flex items-start justify-between gap-2.5 rounded-lg border border-sky-400/35 bg-sky-500/12 px-3 py-2 text-[0.76rem] text-sky-200">
+                        <div className="flex items-start justify-between gap-2.5 rounded-lg border border-sky-400/35 bg-sky-500/12 px-3 py-2 text-[0.76rem] text-sky-800 dark:text-sky-200">
                           <div>
                             <strong className="text-sky-100">
                               {RETURN_FEED_HELP[activeReturnFeedHelp].title}:{' '}
@@ -1150,7 +1231,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                             type="button"
                             onClick={() => setActiveReturnFeedHelp(null)}
                             aria-label="Close help"
-                            className="shrink-0 cursor-pointer border-0 bg-transparent px-0.5 py-0 text-sky-300 hover:text-sky-100"
+                            className="shrink-0 cursor-pointer border-0 bg-transparent px-0.5 py-0 text-sky-700 hover:text-sky-950 dark:text-sky-300 dark:hover:text-sky-100"
                           >
                             <X size={13} />
                           </button>
@@ -1282,7 +1363,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                           Android Phones via Scrcpy (USB / Wireless ADB)
                         </span>
                         {scrcpyStatus && !scrcpyStatus.adbAvailable && (
-                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[0.68rem] font-semibold text-amber-300">
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[0.68rem] font-semibold text-amber-700 dark:text-amber-300">
                             ADB not found
                           </span>
                         )}
@@ -1298,7 +1379,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                             className={cn(
                               'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors',
                               showWirelessAdb
-                                ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                                ? 'border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300'
                                 : 'border-subtle bg-app text-text-primary hover:bg-hover'
                             )}
                           >
@@ -1361,8 +1442,8 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                                 className={cn(
                                   'mt-1 font-medium',
                                   qrPairSession.status === 'error'
-                                    ? 'text-amber-300'
-                                    : 'text-sky-300'
+                                    ? 'text-amber-700 dark:text-amber-300'
+                                    : 'text-sky-700 dark:text-sky-300'
                                 )}
                               >
                                 {qrPairSession.message}
@@ -1390,7 +1471,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                               type="button"
                               disabled={wirelessBusy}
                               onClick={() => void handleWirelessPair()}
-                              className="inline-flex items-center justify-center rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[0.74rem] font-semibold text-sky-300 transition-colors hover:bg-sky-500/25 disabled:opacity-50"
+                              className="inline-flex items-center justify-center rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[0.74rem] font-semibold text-sky-700 dark:text-sky-300 transition-colors hover:bg-sky-500/25 disabled:opacity-50"
                             >
                               Pair
                             </button>
@@ -1414,7 +1495,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                             type="button"
                             disabled={wirelessBusy}
                             onClick={() => void handleWirelessConnect()}
-                            className="inline-flex items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[0.74rem] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:opacity-50"
+                            className="inline-flex items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[0.74rem] font-semibold text-emerald-700 dark:text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:opacity-50"
                           >
                             {wirelessBusy ? 'Connecting…' : 'Connect'}
                           </button>
@@ -1423,7 +1504,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                           <p
                             className={cn(
                               'm-0 text-[0.72rem]',
-                              wirelessFeedback.ok ? 'text-emerald-400' : 'text-amber-300'
+                              wirelessFeedback.ok ? 'text-emerald-400' : 'text-amber-700 dark:text-amber-300'
                             )}
                           >
                             {wirelessFeedback.message}
@@ -1452,7 +1533,7 @@ export const DisplaySetupModal: React.FC<DisplaySetupModalProps> = ({
                               {dev.model} <span className="text-text-muted">({dev.serial})</span>
                             </span>
                             {dev.error ? (
-                              <span className="text-amber-300">{dev.error}</span>
+                              <span className="text-amber-700 dark:text-amber-300">{dev.error}</span>
                             ) : (
                               <span className="text-emerald-400">
                                 {dev.cameras.length} camera{dev.cameras.length === 1 ? '' : 's'} ready
