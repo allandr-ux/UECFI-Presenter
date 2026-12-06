@@ -53,8 +53,9 @@ export const TimedLyricsScroller: React.FC<TimedLyricsScrollerProps> = React.mem
   const [fontSize, setFontSize] = useState<number>(compact ? 14 : 62);
 
   const scrollTargetIndex = activeLineIndex >= 0 ? activeLineIndex : 0;
-  const resolvedDotColor = highlightColor || '#93c5fd';
-  const resolvedActiveColor = highlightColor || textColor;
+  // Default active lyric highlight and count-in dots to #93c5fd so they match Quick Settings.
+  const resolvedActiveColor = highlightColor || '#93c5fd';
+  const resolvedDotColor = resolvedActiveColor;
   const inactiveStrokePx =
     outlineWidth > 0 ? (compact ? Math.max(0.5, outlineWidth * 0.35) : outlineWidth) : 0;
   const highlightStrokePx =

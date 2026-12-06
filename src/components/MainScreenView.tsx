@@ -191,7 +191,7 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
 
   const blocks = item.blocks;
   const activeBlock = blocks[liveState.activeBlockIndex] ?? blocks[0];
-  const verseMaxPx = liveState.verseMaxFontSize ?? 72;
+  const verseMaxPx = liveState.verseMaxFontSize ?? item.verseMaxFontSize ?? 72;
   const dualVerseMaxPx = Math.round(verseMaxPx * 0.82);
 
   // Canva-style Slide Rendering (Edge-to-edge background + 16:9 Safe Area)
@@ -444,7 +444,7 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
           bgDim={item.songBgDim}
           title={item.title}
           titleColor={item.songTitleColor}
-          maxFontSize={liveState.songMaxFontSize ?? item.songMaxFontSize}
+          maxFontSize={liveState.songMaxFontSize ?? item.songMaxFontSize ?? 88}
           wrapBelowRatio={
             (liveState.songWrapSmallRatios ?? item.songWrapSmallRatios) ? 1.5 : undefined
           }

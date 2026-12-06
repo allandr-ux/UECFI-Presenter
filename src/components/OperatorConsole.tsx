@@ -3068,7 +3068,7 @@ export const OperatorConsole: React.FC = () => {
               'h-4 w-4 rounded-full p-0',
               (value || defaultColor).toLowerCase() === swatch
                 ? 'border-2 border-accent'
-                : 'border border-white/28'
+                : 'border border-black/15 dark:border-white/28'
             )}
             style={{ background: swatch }}
           />
@@ -5547,7 +5547,7 @@ export const OperatorConsole: React.FC = () => {
                                 'h-[22px] w-[22px] rounded-md p-0',
                                 activeBg === preset.value
                                   ? 'border-2 border-accent'
-                                  : 'border border-white/22'
+                                  : 'border border-black/15 dark:border-white/22'
                               )}
                               style={{ background: preset.value }}
                             />
@@ -5911,7 +5911,7 @@ export const OperatorConsole: React.FC = () => {
                               'h-4 w-4 rounded-full p-0',
                               (selectedItem.songTextColor || '#ffffff').toLowerCase() === swatch
                                 ? 'border-2 border-accent'
-                                : 'border border-white/28'
+                                : 'border border-black/15 dark:border-white/28'
                             )}
                             style={{ background: swatch }}
                           />
@@ -5951,7 +5951,7 @@ export const OperatorConsole: React.FC = () => {
                               'h-4 w-4 rounded-full p-0',
                               (selectedItem.songHighlightColor || '#93c5fd').toLowerCase() === swatch
                                 ? 'border-2 border-accent'
-                                : 'border border-white/28'
+                                : 'border border-black/15 dark:border-white/28'
                             )}
                             style={{ background: swatch }}
                           />
@@ -6069,7 +6069,7 @@ export const OperatorConsole: React.FC = () => {
                               'h-[22px] w-[22px] rounded-md p-0',
                               selectedItem.themeBackground === preset.value
                                 ? 'border-2 border-accent'
-                                : 'border border-white/22'
+                                : 'border border-black/15 dark:border-white/22'
                             )}
                             style={{ background: preset.value }}
                           />
@@ -6264,7 +6264,7 @@ export const OperatorConsole: React.FC = () => {
                             'h-[22px] w-[22px] rounded-md p-0',
                             selectedItem.themeBackground === preset.value
                               ? 'border-2 border-accent'
-                              : 'border border-white/22'
+                              : 'border border-black/15 dark:border-white/22'
                           )}
                           style={{ background: preset.value }}
                         />
