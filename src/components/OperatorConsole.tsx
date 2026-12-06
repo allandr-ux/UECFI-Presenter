@@ -3249,16 +3249,37 @@ export const OperatorConsole: React.FC = () => {
 
   const getLibraryItemSignature = (item: ProgramItem): string => {
     const normTitle = item.title.trim().replace(/\s+/g, ' ').toLowerCase();
+    const normSubtitle = (item.subtitle ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
     const normBlocks = item.blocks
-      .map((b) =>
-        b.lines
+      .map((b) => {
+        const textPart = b.lines
           .map((l) => l.trim().replace(/\s+/g, ' ').toLowerCase())
           .filter(Boolean)
-          .join('\n')
-      )
+          .join('\n');
+        const canvasPart =
+          b.canvasElements && b.canvasElements.length > 0
+            ? b.canvasElements
+                .map((el) =>
+                  [
+                    el.kind,
+                    (el.text ?? '').trim().replace(/\s+/g, ' ').toLowerCase(),
+                    el.imageSrc ?? '',
+                    el.modelSrc ?? '',
+                    el.shapeType ?? '',
+                    Math.round(el.x),
+                    Math.round(el.y),
+                    Math.round(el.width),
+                    Math.round(el.height)
+                  ].join('|')
+                )
+                .join(';')
+            : '';
+        const labelPart = item.type === 'verse' ? (b.label ?? '').trim().toLowerCase() : '';
+        return [labelPart, textPart, canvasPart].filter(Boolean).join('::');
+      })
       .filter(Boolean)
       .join('\n---\n');
-    return `${item.type}::${normTitle}::${normBlocks}`;
+    return `${item.type}::${normTitle}::${normSubtitle}::${normBlocks}`;
   };
 
   const handleImportProgramPlaylist = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -3319,21 +3340,18 @@ export const OperatorConsole: React.FC = () => {
     items: ProgramItem[],
     target: 'current' | 'new'
   ): string[] => {
-    const libById = new Map(library.map((it) => [it.id, it]));
-    const libBySig = new Map(library.map((it) => [getLibraryItemSignature(it), it]));
-    const currentBySig = new Map(program.items.map((it) => [getLibraryItemSignature(it), it]));
+    if (target === 'new') return [];
+    const currentById = new Set(
+      program.items.flatMap((it) => (it.sourceId ? [it.id, it.sourceId] : [it.id]))
+    );
+    const currentBySig = new Set(program.items.map((it) => getLibraryItemSignature(it)));
     const seen = new Set<string>();
     const dupTitles: string[] = [];
 
     for (const it of items) {
       const sig = getLibraryItemSignature(it);
-      let isDup = false;
-      if (it.type === 'song' || it.type === 'programItem') {
-        const targetId = it.sourceId ?? it.id;
-        isDup = libById.has(targetId) || libBySig.has(sig);
-      } else if (target === 'current') {
-        isDup = currentBySig.has(sig);
-      }
+      const targetId = it.sourceId ?? it.id;
+      const isDup = currentById.has(it.id) || currentById.has(targetId) || currentBySig.has(sig);
       if (isDup && !seen.has(sig)) {
         seen.add(sig);
         dupTitles.push(it.title || 'Untitled');
@@ -3354,6 +3372,7 @@ export const OperatorConsole: React.FC = () => {
     const libraryReplacements = new Map<string, ProgramItem>();
 
     const currentEntryBySig = new Map<string, number>();
+    const currentEntryById = new Map<string, number>();
     if (target === 'current') {
       programRef.entries.forEach((entry, idx) => {
         const resolved =
@@ -3362,6 +3381,7 @@ export const OperatorConsole: React.FC = () => {
             : existingLibById.get(entry.itemId);
         if (resolved) {
           currentEntryBySig.set(getLibraryItemSignature(resolved), idx);
+          currentEntryById.set(resolved.id, idx);
         }
       });
     }
@@ -3385,7 +3405,7 @@ export const OperatorConsole: React.FC = () => {
           item: inlineItem
         };
         if (target === 'current') {
-          const existingIdx = currentEntryBySig.get(sig);
+          const existingIdx = currentEntryById.get(it.id) ?? currentEntryBySig.get(sig);
           if (existingIdx !== undefined) {
             if (dupAction === 'replace') {
               nextCurrentEntries[existingIdx] = inlineEntry;
@@ -3407,10 +3427,16 @@ export const OperatorConsole: React.FC = () => {
 
       const targetId = it.sourceId ?? it.id;
       const existingLib = existingLibById.get(targetId) ?? existingLibBySig.get(sig);
+      const isInCurrentPlaylist =
+        target === 'current' &&
+        (currentEntryById.has(it.id) ||
+          currentEntryById.has(targetId) ||
+          (existingLib ? currentEntryById.has(existingLib.id) : false) ||
+          currentEntryBySig.has(sig));
       let refId: string;
       if (existingLib) {
         refId = existingLib.id;
-        if (dupAction === 'replace') {
+        if (isInCurrentPlaylist && dupAction === 'replace') {
           const updatedLibItem: ProgramItem = { ...it, id: existingLib.id, sourceId: undefined };
           libraryReplacements.set(existingLib.id, updatedLibItem);
           existingLibById.set(existingLib.id, updatedLibItem);
@@ -3427,7 +3453,11 @@ export const OperatorConsole: React.FC = () => {
 
       const refEntry: PersistedProgramRef['entries'][number] = { kind: 'ref', itemId: refId };
       if (target === 'current') {
-        const existingIdx = currentEntryBySig.get(sig);
+        const existingIdx =
+          currentEntryById.get(it.id) ??
+          currentEntryById.get(targetId) ??
+          currentEntryById.get(refId) ??
+          currentEntryBySig.get(sig);
         if (existingIdx !== undefined) {
           if (dupAction === 'replace') {
             nextCurrentEntries[existingIdx] = refEntry;
@@ -3437,17 +3467,13 @@ export const OperatorConsole: React.FC = () => {
           }
         } else {
           currentEntryBySig.set(sig, nextCurrentEntries.length);
+          currentEntryById.set(refId, nextCurrentEntries.length);
           nextCurrentEntries.push(refEntry);
           addedCount += 1;
         }
       } else {
         newPlaylistEntries.push(refEntry);
-        if (existingLib) {
-          if (dupAction === 'replace') replacedCount += 1;
-          else keptCount += 1;
-        } else {
-          addedCount += 1;
-        }
+        addedCount += 1;
       }
     });
 
