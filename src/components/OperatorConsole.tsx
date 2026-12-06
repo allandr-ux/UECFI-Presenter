@@ -31,6 +31,7 @@ import {
   LayoutTemplate,
   Link2,
   ListMusic,
+  Loader2,
   Maximize2,
   MessageSquare,
   Mic,
@@ -413,12 +414,30 @@ export const OperatorConsole: React.FC = () => {
   const libraryIoMenuRef = useRef<HTMLDivElement>(null);
   const libraryImportInputRef = useRef<HTMLInputElement>(null);
   const [libraryIoNotice, setLibraryIoNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [libraryIoBusy, setLibraryIoBusy] = useState<'export' | 'import' | null>(null);
+  const [pendingLibraryImport, setPendingLibraryImport] = useState<{
+    items: ProgramItem[];
+    duplicateTitles: string[];
+  } | null>(null);
+  const [libraryImportDupAction, setLibraryImportDupAction] = useState<'keep' | 'replace'>('keep');
+  const libraryImportDialogRef = useRef<HTMLDialogElement>(null);
+  const libraryImportTitleId = React.useId();
   const [programAddMenuOpen, setProgramAddMenuOpen] = useState(false);
   const programAddMenuRef = useRef<HTMLDivElement>(null);
   const [programIoMenuOpen, setProgramIoMenuOpen] = useState(false);
   const programIoMenuRef = useRef<HTMLDivElement>(null);
   const programImportInputRef = useRef<HTMLInputElement>(null);
   const [programIoNotice, setProgramIoNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [programIoBusy, setProgramIoBusy] = useState<'export' | 'import' | null>(null);
+  const [pendingProgramImport, setPendingProgramImport] = useState<{
+    importedName: string;
+    items: ProgramItem[];
+  } | null>(null);
+  const [programImportTarget, setProgramImportTarget] = useState<'current' | 'new'>('current');
+  const [programImportNewName, setProgramImportNewName] = useState('');
+  const [programImportDupAction, setProgramImportDupAction] = useState<'keep' | 'replace'>('keep');
+  const programImportDialogRef = useRef<HTMLDialogElement>(null);
+  const programImportTitleId = React.useId();
   const [playlistMenuOpen, setPlaylistMenuOpen] = useState(false);
   const playlistMenuRef = useRef<HTMLDivElement>(null);
   const [newPlaylistName, setNewPlaylistName] = useState('');
@@ -522,6 +541,26 @@ export const OperatorConsole: React.FC = () => {
       dialog.close();
     }
   }, [confirmDeleteItem]);
+
+  useEffect(() => {
+    const dialog = programImportDialogRef.current;
+    if (!dialog) return;
+    if (pendingProgramImport && !dialog.open) {
+      dialog.showModal();
+    } else if (!pendingProgramImport && dialog.open) {
+      dialog.close();
+    }
+  }, [pendingProgramImport]);
+
+  useEffect(() => {
+    const dialog = libraryImportDialogRef.current;
+    if (!dialog) return;
+    if (pendingLibraryImport && !dialog.open) {
+      dialog.showModal();
+    } else if (!pendingLibraryImport && dialog.open) {
+      dialog.close();
+    }
+  }, [pendingLibraryImport]);
 
   useEffect(() => {
     const dialog = switchLiveDialogRef.current;
@@ -3174,36 +3213,61 @@ export const OperatorConsole: React.FC = () => {
   };
 
   const handleExportProgramPlaylist = async () => {
-    const mediaAssets = await bundleLocalMediaForExport(program.items);
-    const payload = {
-      app: 'UECFI Presenter',
-      type: 'program-playlist',
-      exportedAt: new Date().toISOString(),
-      name: program.name,
-      date: program.date,
-      items: program.items,
-      ...(Object.keys(mediaAssets).length > 0 ? { mediaAssets } : {})
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const safeName = program.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'program';
-    a.href = url;
-    a.download = `uecfi-${safeName}-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    if (programIoBusy) return;
     setProgramIoMenuOpen(false);
-    setProgramIoNotice({
-      ok: true,
-      text: `Exported "${program.name}" (${program.items.length} items).`
-    });
+    setProgramIoNotice(null);
+    setProgramIoBusy('export');
+    try {
+      const mediaAssets = await bundleLocalMediaForExport(program.items);
+      const payload = {
+        app: 'UECFI Presenter',
+        type: 'program-playlist',
+        exportedAt: new Date().toISOString(),
+        name: program.name,
+        date: program.date,
+        items: program.items,
+        ...(Object.keys(mediaAssets).length > 0 ? { mediaAssets } : {})
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeName = program.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'program';
+      a.href = url;
+      a.download = `uecfi-${safeName}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setProgramIoNotice({
+        ok: true,
+        text: `Exported "${program.name}" (${program.items.length} items).`
+      });
+    } catch {
+      setProgramIoNotice({ ok: false, text: 'Failed to export program playlist.' });
+    } finally {
+      setProgramIoBusy(null);
+    }
+  };
+
+  const getLibraryItemSignature = (item: ProgramItem): string => {
+    const normTitle = item.title.trim().replace(/\s+/g, ' ').toLowerCase();
+    const normBlocks = item.blocks
+      .map((b) =>
+        b.lines
+          .map((l) => l.trim().replace(/\s+/g, ' ').toLowerCase())
+          .filter(Boolean)
+          .join('\n')
+      )
+      .filter(Boolean)
+      .join('\n---\n');
+    return `${item.type}::${normTitle}::${normBlocks}`;
   };
 
   const handleImportProgramPlaylist = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (!file || programIoBusy) return;
 
+    setProgramIoNotice(null);
+    setProgramIoBusy('import');
     try {
       const raw = JSON.parse(await file.text()) as unknown;
       const rawItems = Array.isArray(raw)
@@ -3240,47 +3304,182 @@ export const OperatorConsole: React.FC = () => {
           ? (raw as { name: string }).name.trim() || file.name.replace(/\.json$/i, '')
           : file.name.replace(/\.json$/i, '');
 
-      const newLibraryAdditions: ProgramItem[] = [];
-      const existingLibById = new Map(library.map((it) => [it.id, it]));
-      const entries: PersistedProgramRef['entries'] = restoredItems.map((it, idx) => {
-        if (it.type === 'slide') {
-          return {
-            kind: 'slide',
-            item: { ...it, id: `prog-slide-${Date.now()}-${idx}` }
-          };
-        }
-        if (it.type === 'verse') {
-          return {
-            kind: 'verse',
-            item: { ...it, id: `prog-verse-${Date.now()}-${idx}` }
-          };
-        }
+      setProgramImportTarget('current');
+      setProgramImportNewName(importedName);
+      setProgramImportDupAction('keep');
+      setPendingProgramImport({ importedName, items: restoredItems });
+    } catch {
+      setProgramIoNotice({ ok: false, text: 'Failed to parse JSON file.' });
+    } finally {
+      setProgramIoBusy(null);
+    }
+  };
+
+  const getProgramImportDuplicates = (
+    items: ProgramItem[],
+    target: 'current' | 'new'
+  ): string[] => {
+    const libById = new Map(library.map((it) => [it.id, it]));
+    const libBySig = new Map(library.map((it) => [getLibraryItemSignature(it), it]));
+    const currentBySig = new Map(program.items.map((it) => [getLibraryItemSignature(it), it]));
+    const seen = new Set<string>();
+    const dupTitles: string[] = [];
+
+    for (const it of items) {
+      const sig = getLibraryItemSignature(it);
+      let isDup = false;
+      if (it.type === 'song' || it.type === 'programItem') {
         const targetId = it.sourceId ?? it.id;
-        if (existingLibById.has(targetId)) {
-          return { kind: 'ref', itemId: targetId };
+        isDup = libById.has(targetId) || libBySig.has(sig);
+      } else if (target === 'current') {
+        isDup = currentBySig.has(sig);
+      }
+      if (isDup && !seen.has(sig)) {
+        seen.add(sig);
+        dupTitles.push(it.title || 'Untitled');
+      }
+    }
+    return dupTitles;
+  };
+
+  const applyProgramImport = () => {
+    if (!pendingProgramImport) return;
+    const { importedName, items: restoredItems } = pendingProgramImport;
+    const target = programImportTarget;
+    const dupAction = programImportDupAction;
+
+    const existingLibById = new Map(library.map((it) => [it.id, it]));
+    const existingLibBySig = new Map(library.map((it) => [getLibraryItemSignature(it), it]));
+    const newLibraryAdditions: ProgramItem[] = [];
+    const libraryReplacements = new Map<string, ProgramItem>();
+
+    const currentEntryBySig = new Map<string, number>();
+    if (target === 'current') {
+      programRef.entries.forEach((entry, idx) => {
+        const resolved =
+          entry.kind === 'slide' || entry.kind === 'verse'
+            ? entry.item
+            : existingLibById.get(entry.itemId);
+        if (resolved) {
+          currentEntryBySig.set(getLibraryItemSignature(resolved), idx);
         }
+      });
+    }
+
+    const nextCurrentEntries: PersistedProgramRef['entries'] =
+      target === 'current' ? [...programRef.entries] : [];
+    const newPlaylistEntries: PersistedProgramRef['entries'] = [];
+    let addedCount = 0;
+    let replacedCount = 0;
+    let keptCount = 0;
+
+    restoredItems.forEach((it, idx) => {
+      const sig = getLibraryItemSignature(it);
+      if (it.type === 'slide' || it.type === 'verse') {
+        const inlineItem: ProgramItem = {
+          ...it,
+          id: `prog-${it.type}-${Date.now()}-${idx}`
+        };
+        const inlineEntry: PersistedProgramRef['entries'][number] = {
+          kind: it.type,
+          item: inlineItem
+        };
+        if (target === 'current') {
+          const existingIdx = currentEntryBySig.get(sig);
+          if (existingIdx !== undefined) {
+            if (dupAction === 'replace') {
+              nextCurrentEntries[existingIdx] = inlineEntry;
+              replacedCount += 1;
+            } else {
+              keptCount += 1;
+            }
+          } else {
+            currentEntryBySig.set(sig, nextCurrentEntries.length);
+            nextCurrentEntries.push(inlineEntry);
+            addedCount += 1;
+          }
+        } else {
+          newPlaylistEntries.push(inlineEntry);
+          addedCount += 1;
+        }
+        return;
+      }
+
+      const targetId = it.sourceId ?? it.id;
+      const existingLib = existingLibById.get(targetId) ?? existingLibBySig.get(sig);
+      let refId: string;
+      if (existingLib) {
+        refId = existingLib.id;
+        if (dupAction === 'replace') {
+          const updatedLibItem: ProgramItem = { ...it, id: existingLib.id, sourceId: undefined };
+          libraryReplacements.set(existingLib.id, updatedLibItem);
+          existingLibById.set(existingLib.id, updatedLibItem);
+          existingLibBySig.set(sig, updatedLibItem);
+        }
+      } else {
         const newLibId = targetId || `lib-import-${Date.now()}-${idx}`;
         const libItem: ProgramItem = { ...it, id: newLibId, sourceId: undefined };
         existingLibById.set(newLibId, libItem);
+        existingLibBySig.set(sig, libItem);
         newLibraryAdditions.push(libItem);
-        return { kind: 'ref', itemId: newLibId };
-      });
-
-      if (newLibraryAdditions.length > 0) {
-        setLibrary((prev) => [...newLibraryAdditions, ...prev]);
+        refId = newLibId;
       }
 
+      const refEntry: PersistedProgramRef['entries'][number] = { kind: 'ref', itemId: refId };
+      if (target === 'current') {
+        const existingIdx = currentEntryBySig.get(sig);
+        if (existingIdx !== undefined) {
+          if (dupAction === 'replace') {
+            nextCurrentEntries[existingIdx] = refEntry;
+            replacedCount += 1;
+          } else {
+            keptCount += 1;
+          }
+        } else {
+          currentEntryBySig.set(sig, nextCurrentEntries.length);
+          nextCurrentEntries.push(refEntry);
+          addedCount += 1;
+        }
+      } else {
+        newPlaylistEntries.push(refEntry);
+        if (existingLib) {
+          if (dupAction === 'replace') replacedCount += 1;
+          else keptCount += 1;
+        } else {
+          addedCount += 1;
+        }
+      }
+    });
+
+    if (libraryReplacements.size > 0 || newLibraryAdditions.length > 0) {
+      setLibrary((prev) => [
+        ...newLibraryAdditions,
+        ...prev.map((item) => libraryReplacements.get(item.id) ?? item)
+      ]);
+    }
+
+    if (target === 'current') {
+      setProgramRef((prev) => ({ ...prev, entries: nextCurrentEntries }));
+      const parts: string[] = [];
+      if (addedCount > 0) parts.push(`${addedCount} added`);
+      if (replacedCount > 0) parts.push(`${replacedCount} replaced`);
+      if (keptCount > 0) parts.push(`${keptCount} kept`);
+      setProgramIoNotice({
+        ok: true,
+        text: `Imported into "${program.name}" (${parts.join(', ') || 'no changes'}).`
+      });
+    } else {
+      const finalName = programImportNewName.trim() || importedName;
       const newProg: PersistedProgramRef = {
         id: `prog-${Date.now()}`,
-        name: importedName,
+        name: finalName,
         date: new Date().toISOString().slice(0, 10),
-        entries
+        entries: newPlaylistEntries
       };
-
       setPrograms((prev) => [...prev, newProg]);
       setActiveProgramId(newProg.id);
       setBrowsingAdHocItem(null);
-      const firstEntry = entries[0];
+      const firstEntry = newPlaylistEntries[0];
       const firstId = firstEntry
         ? firstEntry.kind === 'slide' || firstEntry.kind === 'verse'
           ? firstEntry.item.id
@@ -3289,11 +3488,11 @@ export const OperatorConsole: React.FC = () => {
       setBrowsingItemId(firstId);
       setProgramIoNotice({
         ok: true,
-        text: `Imported "${importedName}" (${validItems.length} items).`
+        text: `Created "${finalName}" (${newPlaylistEntries.length} items${replacedCount > 0 ? `, ${replacedCount} replaced in Library` : ''}).`
       });
-    } catch {
-      setProgramIoNotice({ ok: false, text: 'Failed to parse JSON file.' });
     }
+
+    setPendingProgramImport(null);
   };
 
   const handleClearProgramPlaylist = () => {
@@ -3309,38 +3508,97 @@ export const OperatorConsole: React.FC = () => {
   };
 
   const handleExportLibrary = async (filter: 'all' | 'song' | 'programItem') => {
-    const itemsToExport = library.filter(
-      (it) =>
-        (it.type === 'song' || it.type === 'programItem') &&
-        (filter === 'all' || it.type === filter)
-    );
-    const mediaAssets = await bundleLocalMediaForExport(itemsToExport);
-    const payload = {
-      app: 'UECFI Presenter',
-      exportedAt: new Date().toISOString(),
-      items: itemsToExport,
-      ...(Object.keys(mediaAssets).length > 0 ? { mediaAssets } : {})
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const suffix = filter === 'song' ? 'songs' : filter === 'programItem' ? 'docs' : 'library';
-    a.href = url;
-    a.download = `uecfi-${suffix}-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    if (libraryIoBusy) return;
     setLibraryIoMenuOpen(false);
+    setLibraryIoNotice(null);
+    setLibraryIoBusy('export');
+    try {
+      const itemsToExport = library.filter(
+        (it) =>
+          (it.type === 'song' || it.type === 'programItem') &&
+          (filter === 'all' || it.type === filter)
+      );
+      const mediaAssets = await bundleLocalMediaForExport(itemsToExport);
+      const payload = {
+        app: 'UECFI Presenter',
+        exportedAt: new Date().toISOString(),
+        items: itemsToExport,
+        ...(Object.keys(mediaAssets).length > 0 ? { mediaAssets } : {})
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const suffix = filter === 'song' ? 'songs' : filter === 'programItem' ? 'docs' : 'library';
+      a.href = url;
+      a.download = `uecfi-${suffix}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setLibraryIoNotice({
+        ok: true,
+        text: `Exported ${itemsToExport.length} item${itemsToExport.length === 1 ? '' : 's'}.`
+      });
+    } catch {
+      setLibraryIoNotice({ ok: false, text: 'Failed to export library items.' });
+    } finally {
+      setLibraryIoBusy(null);
+    }
+  };
+
+  const applyLibraryImport = (items: ProgramItem[], dupAction: 'keep' | 'replace') => {
+    const existingById = new Map(library.map((it) => [it.id, it]));
+    const existingBySig = new Map(library.map((it) => [getLibraryItemSignature(it), it]));
+    const additions: ProgramItem[] = [];
+    const replacements = new Map<string, ProgramItem>();
+    let skippedCount = 0;
+    let replacedCount = 0;
+
+    items.forEach((it, idx) => {
+      const sig = getLibraryItemSignature(it);
+      const match = (it.id ? existingById.get(it.id) : undefined) ?? existingBySig.get(sig);
+      if (match) {
+        if (dupAction === 'replace') {
+          const updated: ProgramItem = { ...it, id: match.id, sourceId: undefined };
+          replacements.set(match.id, updated);
+          existingById.set(match.id, updated);
+          existingBySig.set(sig, updated);
+          replacedCount += 1;
+        } else {
+          skippedCount += 1;
+        }
+        return;
+      }
+      const id =
+        it.id || `lib-import-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
+      const newItem: ProgramItem = { ...it, id, sourceId: undefined };
+      existingById.set(id, newItem);
+      existingBySig.set(sig, newItem);
+      additions.push(newItem);
+    });
+
+    if (additions.length > 0 || replacements.size > 0) {
+      setLibrary((prev) => [
+        ...additions,
+        ...prev.map((item) => replacements.get(item.id) ?? item)
+      ]);
+    }
+
+    const parts: string[] = [];
+    if (additions.length > 0) parts.push(`Imported ${additions.length}`);
+    if (replacedCount > 0) parts.push(`replaced ${replacedCount}`);
+    if (skippedCount > 0) parts.push(`skipped ${skippedCount} duplicate${skippedCount === 1 ? '' : 's'}`);
     setLibraryIoNotice({
       ok: true,
-      text: `Exported ${itemsToExport.length} item${itemsToExport.length === 1 ? '' : 's'}.`
+      text: `${parts.join(', ') || 'No changes'} (${additions.length + replacedCount + skippedCount} processed).`
     });
   };
 
   const handleImportLibraryFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (!file || libraryIoBusy) return;
 
+    setLibraryIoNotice(null);
+    setLibraryIoBusy('import');
     try {
       const raw = JSON.parse(await file.text()) as unknown;
       const rawItems = Array.isArray(raw)
@@ -3372,25 +3630,37 @@ export const OperatorConsole: React.FC = () => {
         raw && typeof raw === 'object' ? (raw as { mediaAssets?: unknown }).mediaAssets : undefined;
       const restoredItems = await restoreBundledMediaOnImport(validItems, rawMediaAssets);
 
-      setLibrary((prev) => {
-        const existingIds = new Set(prev.map((it) => it.id));
-        const additions: ProgramItem[] = restoredItems.map((it, idx) => {
-          const id =
-            it.id && !existingIds.has(it.id)
-              ? it.id
-              : `lib-import-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
-          existingIds.add(id);
-          return { ...it, id, sourceId: undefined };
-        });
-        return [...additions, ...prev];
-      });
+      const seenFileIds = new Set<string>();
+      const seenFileSigs = new Set<string>();
+      const dedupedFileItems: ProgramItem[] = [];
+      for (const it of restoredItems) {
+        const sig = getLibraryItemSignature(it);
+        if ((it.id && seenFileIds.has(it.id)) || seenFileSigs.has(sig)) continue;
+        if (it.id) seenFileIds.add(it.id);
+        seenFileSigs.add(sig);
+        dedupedFileItems.push(it);
+      }
 
-      setLibraryIoNotice({
-        ok: true,
-        text: `Imported ${validItems.length} item${validItems.length === 1 ? '' : 's'}.`
-      });
+      const existingIds = new Set(library.map((it) => it.id));
+      const existingSigs = new Set(library.map((it) => getLibraryItemSignature(it)));
+      const duplicateTitles: string[] = [];
+      for (const it of dedupedFileItems) {
+        const sig = getLibraryItemSignature(it);
+        if ((it.id && existingIds.has(it.id)) || existingSigs.has(sig)) {
+          duplicateTitles.push(it.title || 'Untitled');
+        }
+      }
+
+      if (duplicateTitles.length > 0) {
+        setLibraryImportDupAction('keep');
+        setPendingLibraryImport({ items: dedupedFileItems, duplicateTitles });
+      } else {
+        applyLibraryImport(dedupedFileItems, 'keep');
+      }
     } catch {
       setLibraryIoNotice({ ok: false, text: 'Failed to parse JSON file.' });
+    } finally {
+      setLibraryIoBusy(null);
     }
   };
 
@@ -4150,6 +4420,7 @@ export const OperatorConsole: React.FC = () => {
                   />
                   <button
                     type="button"
+                    disabled={Boolean(programIoBusy)}
                     onClick={() => setProgramIoMenuOpen((prev) => !prev)}
                     aria-label="Export, import, or clear program"
                     title="Export / Import / Clear Program"
@@ -4157,10 +4428,11 @@ export const OperatorConsole: React.FC = () => {
                       'inline-flex items-center justify-center rounded-md border px-[5px] py-1 transition-colors',
                       programIoMenuOpen
                         ? 'border-accent bg-blue-500/16 text-blue-700 dark:text-blue-300'
-                        : 'border-subtle bg-panel-elevated text-text-secondary hover:bg-hover'
+                        : 'border-subtle bg-panel-elevated text-text-secondary hover:bg-hover',
+                      programIoBusy && 'cursor-wait opacity-70'
                     )}
                   >
-                    <MoreVertical size={13} />
+                    {programIoBusy ? <Loader2 size={13} className="animate-spin" /> : <MoreVertical size={13} />}
                   </button>
 
                   {programIoMenuOpen && (
@@ -4211,6 +4483,16 @@ export const OperatorConsole: React.FC = () => {
               </div>
             </div>
 
+            {programIoBusy && (
+              <div className="flex items-center gap-1.5 border-b border-subtle bg-blue-500/12 px-2.5 py-[5px] text-[0.73rem] text-blue-700 dark:text-blue-300">
+                <Loader2 size={13} className="shrink-0 animate-spin" />
+                <span>
+                  {programIoBusy === 'export'
+                    ? `Exporting "${program.name}" and bundling media…`
+                    : 'Importing program items and restoring media…'}
+                </span>
+              </div>
+            )}
             {programIoNotice && (
               <div
                 className={cn(
@@ -4503,6 +4785,7 @@ export const OperatorConsole: React.FC = () => {
                     />
                     <button
                       type="button"
+                      disabled={Boolean(libraryIoBusy)}
                       onClick={() => setLibraryIoMenuOpen((prev) => !prev)}
                       aria-label="Export or import songs and docs"
                       title="Export / Import Songs & Docs"
@@ -4511,10 +4794,11 @@ export const OperatorConsole: React.FC = () => {
                         'flex-none px-1.5 py-[5px]',
                         libraryIoMenuOpen
                           ? 'border-accent bg-blue-500/16 text-blue-700 dark:text-blue-300'
-                          : 'border-subtle bg-panel-elevated text-text-secondary hover:bg-hover'
+                          : 'border-subtle bg-panel-elevated text-text-secondary hover:bg-hover',
+                        libraryIoBusy && 'cursor-wait opacity-70'
                       )}
                     >
-                      <MoreVertical size={13} />
+                      {libraryIoBusy ? <Loader2 size={13} className="animate-spin" /> : <MoreVertical size={13} />}
                     </button>
 
                     {libraryIoMenuOpen && (
@@ -4617,6 +4901,16 @@ export const OperatorConsole: React.FC = () => {
                   </div>
                 </div>
 
+                {libraryIoBusy && (
+                  <div className="flex items-center gap-1.5 border-b border-subtle bg-blue-500/12 px-2.5 py-[5px] text-[0.73rem] text-blue-700 dark:text-blue-300">
+                    <Loader2 size={13} className="shrink-0 animate-spin" />
+                    <span>
+                      {libraryIoBusy === 'export'
+                        ? 'Exporting library items and bundling media…'
+                        : 'Importing library items and restoring media…'}
+                    </span>
+                  </div>
+                )}
                 {libraryIoNotice && (
                   <div
                     className={cn(
@@ -7109,6 +7403,213 @@ export const OperatorConsole: React.FC = () => {
             </>
           )}
         </div>
+      </dialog>
+
+      {/* Program Import Options & Duplicate Resolution Dialog */}
+      <dialog
+        ref={programImportDialogRef}
+        aria-labelledby={programImportTitleId}
+        className="w-[min(92vw,470px)] max-w-[470px]"
+        onClose={() => {
+          if (programImportDialogRef.current) {
+            programImportDialogRef.current.returnValue = '';
+          }
+          setPendingProgramImport(null);
+        }}
+      >
+        {pendingProgramImport && (() => {
+          const dupTitles = getProgramImportDuplicates(pendingProgramImport.items, programImportTarget);
+          return (
+            <div className="flex flex-col gap-3.5 px-6 py-[22px]">
+              <div className="flex items-center gap-2.5">
+                <div className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-blue-500/35 bg-blue-500/16 text-blue-400">
+                  <Upload size={18} />
+                </div>
+                <div>
+                  <h2 id={programImportTitleId} className="m-0 text-[1.02rem] font-bold">
+                    Import {t.workspace.program}
+                  </h2>
+                  <div className="text-[0.76rem] text-text-muted">
+                    {pendingProgramImport.items.length} item{pendingProgramImport.items.length === 1 ? '' : 's'} from &ldquo;{pendingProgramImport.importedName}&rdquo;
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="text-[0.78rem] font-semibold text-text-secondary">
+                  Where should these items be imported?
+                </div>
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-subtle bg-panel-elevated/60 px-3 py-2 text-[0.82rem]">
+                  <input
+                    type="radio"
+                    name="programImportTarget"
+                    checked={programImportTarget === 'current'}
+                    onChange={() => setProgramImportTarget('current')}
+                    className="mt-0.5"
+                  />
+                  <div>
+                    <div className="font-semibold text-text-primary">
+                      Add to current playlist (&ldquo;{program.name}&rdquo;)
+                    </div>
+                    <div className="text-[0.74rem] text-text-muted">
+                      Keeps your existing playlist and merges imported items into it.
+                    </div>
+                  </div>
+                </label>
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-subtle bg-panel-elevated/60 px-3 py-2 text-[0.82rem]">
+                  <input
+                    type="radio"
+                    name="programImportTarget"
+                    checked={programImportTarget === 'new'}
+                    onChange={() => setProgramImportTarget('new')}
+                    className="mt-0.5"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-text-primary">Create a new playlist</div>
+                    {programImportTarget === 'new' && (
+                      <input
+                        type="text"
+                        value={programImportNewName}
+                        onChange={(e) => setProgramImportNewName(e.target.value)}
+                        placeholder={pendingProgramImport.importedName}
+                        className="mt-1.5 w-full rounded-md border border-subtle bg-app px-2.5 py-1 text-[0.8rem] text-text-primary"
+                      />
+                    )}
+                  </div>
+                </label>
+              </div>
+
+              {dupTitles.length > 0 && (
+                <div className="flex flex-col gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2.5">
+                  <div className="text-[0.8rem] font-semibold text-amber-300">
+                    {dupTitles.length} exact duplicate{dupTitles.length === 1 ? '' : 's'} found
+                  </div>
+                  <div className="text-[0.74rem] leading-snug text-text-secondary">
+                    {dupTitles.slice(0, 5).join(', ')}
+                    {dupTitles.length > 5 ? ` (+${dupTitles.length - 5} more)` : ''}
+                  </div>
+                  <div className="mt-0.5 flex flex-col gap-1.5 text-[0.8rem]">
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input
+                        type="radio"
+                        name="programImportDup"
+                        checked={programImportDupAction === 'keep'}
+                        onChange={() => setProgramImportDupAction('keep')}
+                      />
+                      <span>Keep existing items (skip duplicates)</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input
+                        type="radio"
+                        name="programImportDup"
+                        checked={programImportDupAction === 'replace'}
+                        onChange={() => setProgramImportDupAction('replace')}
+                      />
+                      <span>Replace existing items with imported versions</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-1 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingProgramImport(null)}
+                  className="rounded-lg border border-subtle bg-panel-elevated px-3.5 py-[7px] text-[0.82rem] font-semibold transition-colors hover:bg-hover"
+                >
+                  {t.editor.cancel}
+                </button>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={applyProgramImport}
+                  className="rounded-lg border-0 bg-accent px-4 py-[7px] text-[0.82rem] font-bold text-white transition-colors hover:bg-accent-hover"
+                >
+                  Import
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </dialog>
+
+      {/* Library Import Duplicate Resolution Dialog */}
+      <dialog
+        ref={libraryImportDialogRef}
+        aria-labelledby={libraryImportTitleId}
+        className="w-[min(92vw,440px)] max-w-[440px]"
+        onClose={() => {
+          if (libraryImportDialogRef.current) {
+            libraryImportDialogRef.current.returnValue = '';
+          }
+          setPendingLibraryImport(null);
+        }}
+      >
+        {pendingLibraryImport && (
+          <div className="flex flex-col gap-3.5 px-6 py-[22px]">
+            <div className="flex items-center gap-2.5">
+              <div className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-amber-500/35 bg-amber-500/14 text-amber-400">
+                <Upload size={18} />
+              </div>
+              <div>
+                <h2 id={libraryImportTitleId} className="m-0 text-[1.02rem] font-bold">
+                  Duplicate {t.workspace.library} Items Found
+                </h2>
+                <div className="text-[0.76rem] text-text-muted">
+                  {pendingLibraryImport.duplicateTitles.length} of {pendingLibraryImport.items.length} item{pendingLibraryImport.items.length === 1 ? '' : 's'} already exist in your Library
+                </div>
+              </div>
+            </div>
+            <div className="rounded-lg border border-subtle bg-panel-elevated/60 px-3 py-2 text-[0.76rem] leading-snug text-text-secondary">
+              {pendingLibraryImport.duplicateTitles.slice(0, 6).join(', ')}
+              {pendingLibraryImport.duplicateTitles.length > 6
+                ? ` (+${pendingLibraryImport.duplicateTitles.length - 6} more)`
+                : ''}
+            </div>
+            <div className="flex flex-col gap-1.5 text-[0.82rem]">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="libraryImportDup"
+                  checked={libraryImportDupAction === 'keep'}
+                  onChange={() => setLibraryImportDupAction('keep')}
+                />
+                <span>Keep existing items (skip duplicates)</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="libraryImportDup"
+                  checked={libraryImportDupAction === 'replace'}
+                  onChange={() => setLibraryImportDupAction('replace')}
+                />
+                <span>Replace existing items with imported versions</span>
+              </label>
+            </div>
+            <div className="mt-1 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingLibraryImport(null)}
+                className="rounded-lg border border-subtle bg-panel-elevated px-3.5 py-[7px] text-[0.82rem] font-semibold transition-colors hover:bg-hover"
+              >
+                {t.editor.cancel}
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => {
+                  const items = pendingLibraryImport.items;
+                  const action = libraryImportDupAction;
+                  setPendingLibraryImport(null);
+                  applyLibraryImport(items, action);
+                }}
+                className="rounded-lg border-0 bg-accent px-4 py-[7px] text-[0.82rem] font-bold text-white transition-colors hover:bg-accent-hover"
+              >
+                Continue Import
+              </button>
+            </div>
+          </div>
+        )}
       </dialog>
       <LyricsSyncModal
         open={syncModalOpen && selectedItem?.type === 'song'}
