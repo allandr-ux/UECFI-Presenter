@@ -3,6 +3,7 @@ import { Check, Pause, Play, RotateCcw, Tag, X } from 'lucide-react';
 import type { SlideBlock } from '../../shared/types';
 import { flattenSongTimedLines, type TimedLyricLine } from '../utils/timedLyrics';
 import { cn } from '../utils/cn';
+import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
 interface LyricsSyncModalProps {
   open: boolean;
@@ -52,6 +53,8 @@ export const LyricsSyncModal: React.FC<LyricsSyncModalProps> = ({
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  const initialTimingsSnapshotRef = useRef<string>('');
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -66,12 +69,16 @@ export const LyricsSyncModal: React.FC<LyricsSyncModalProps> = ({
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setConfirmCloseOpen(false);
+      return;
+    }
     const map: Record<string, number | undefined> = {};
     for (const line of initialLines) {
       map[line.key] = line.timeSec;
     }
     setTimings(map);
+    initialTimingsSnapshotRef.current = JSON.stringify(map);
     const firstUnstamped = initialLines.findIndex((l) => l.timeSec === undefined);
     setCursorIdx(firstUnstamped >= 0 ? firstUnstamped : 0);
     setHistory([]);
@@ -81,6 +88,19 @@ export const LyricsSyncModal: React.FC<LyricsSyncModalProps> = ({
       audioRef.current.currentTime = 0;
     }
   }, [open, initialLines]);
+
+  const isDirty =
+    open &&
+    initialTimingsSnapshotRef.current !== '' &&
+    JSON.stringify(timings) !== initialTimingsSnapshotRef.current;
+
+  const handleRequestClose = () => {
+    if (isDirty) {
+      setConfirmCloseOpen(true);
+      return;
+    }
+    onClose();
+  };
 
   useEffect(() => {
     if (!playing) return;
@@ -198,10 +218,17 @@ export const LyricsSyncModal: React.FC<LyricsSyncModalProps> = ({
   });
 
   return (
+    <>
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
       className="h-[min(88vh,780px)] w-[min(94vw,660px)] max-w-[660px]"
+      onCancel={(e) => {
+        if (isDirty) {
+          e.preventDefault();
+          setConfirmCloseOpen(true);
+        }
+      }}
       onClose={() => {
         if (dialogRef.current) dialogRef.current.returnValue = '';
         audioRef.current?.pause();
@@ -217,7 +244,7 @@ export const LyricsSyncModal: React.FC<LyricsSyncModalProps> = ({
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleRequestClose}
             aria-label="Close"
             className="inline-flex rounded-lg border border-subtle bg-transparent p-[5px] transition-colors hover:bg-hover"
           >
@@ -425,7 +452,7 @@ export const LyricsSyncModal: React.FC<LyricsSyncModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleRequestClose}
               className="rounded-lg border border-transparent bg-transparent px-3 py-[7px] text-[0.8rem] font-semibold text-text-secondary transition-colors hover:text-text-primary"
             >
               Cancel
@@ -442,6 +469,22 @@ export const LyricsSyncModal: React.FC<LyricsSyncModalProps> = ({
         </div>
       </div>
     </dialog>
+
+    <UnsavedChangesDialog
+      open={confirmCloseOpen}
+      message="You have unsaved lyric timestamps. Are you sure you want to close without applying them?"
+      saveLabel="Apply & Close"
+      onKeepEditing={() => setConfirmCloseOpen(false)}
+      onDiscard={() => {
+        setConfirmCloseOpen(false);
+        onClose();
+      }}
+      onSaveAndClose={() => {
+        setConfirmCloseOpen(false);
+        handleApply();
+      }}
+    />
+    </>
   );
 };
 

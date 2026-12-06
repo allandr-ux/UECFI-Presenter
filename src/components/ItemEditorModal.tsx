@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Clock, Image as ImageIcon, Music, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Clock, CloudDownload, Image as ImageIcon, Music, Plus, Trash2, Upload, X } from 'lucide-react';
 import type { ContentType, LyricsDisplayMode, ProgramItem, SlideBlock } from '../../shared/types';
 import { useTerminology } from '../hooks/useTerminology';
 import { formatTimestamp, parseLrcToBlocks, parseTimestamp } from '../utils/timedLyrics';
@@ -7,12 +7,17 @@ import { readTextFileWithEncoding } from '../utils/textEncoding';
 import { saveUserMediaFile } from '../utils/mediaUpload';
 import { cn } from '../utils/cn';
 import { BackgroundImagePicker } from './BackgroundImagePicker';
+import { CloudImagesModal } from './cloud/CloudImagesModal';
+import { CloudSongsAudioModal } from './cloud/CloudSongsAudioModal';
 import { LyricsSyncModal } from './LyricsSyncModal';
+import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
 interface ItemEditorModalProps {
   open: boolean;
   initialItem: ProgramItem | null;
   defaultType?: ContentType;
+  signalingRelayUrl?: string;
+  onDirtyChange?: (dirty: boolean) => void;
   onClose: () => void;
   onSave: (item: ProgramItem) => void;
 }
@@ -68,6 +73,8 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
   open,
   initialItem,
   defaultType = 'song',
+  signalingRelayUrl,
+  onDirtyChange,
   onClose,
   onSave
 }) => {
@@ -88,6 +95,12 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
   const [themeBackground, setThemeBackground] = useState(THEME_PRESETS[0].value);
   const [blocks, setBlocks] = useState<SlideBlock[]>([]);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [cloudAudioOpen, setCloudAudioOpen] = useState(false);
+  const [cloudImagesOpen, setCloudImagesOpen] = useState(false);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  // Serialized snapshot of the form when opened, used to detect unsaved edits.
+  const initialSnapshotRef = useRef<string>('');
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const pending = pendingFocusRef.current;
@@ -101,17 +114,46 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
   }, [blocks]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setConfirmCloseOpen(false);
+      onDirtyChange?.(false);
+      return;
+    }
     if (initialItem) {
-      setType(initialItem.type);
-      setTitle(initialItem.title);
-      setSubtitle(initialItem.subtitle ?? '');
-      setLyricsMode(initialItem.lyricsMode ?? 'slide');
-      setAudioUrl(initialItem.audioUrl);
-      setAudioFileName(initialItem.audioFileName);
-      setThemeBackground(initialItem.themeBackground ?? THEME_PRESETS[0].value);
-      setBlocks(initialItem.blocks.map((b) => ({ ...b, lines: [...b.lines] })));
+      const nextType = initialItem.type;
+      const nextTitle = initialItem.title;
+      const nextSubtitle = initialItem.subtitle ?? '';
+      const nextLyricsMode = initialItem.lyricsMode ?? 'slide';
+      const nextAudioUrl = initialItem.audioUrl;
+      const nextAudioFileName = initialItem.audioFileName;
+      const nextThemeBg = initialItem.themeBackground ?? THEME_PRESETS[0].value;
+      const nextBlocks = initialItem.blocks.map((b) => ({ ...b, lines: [...b.lines] }));
+      setType(nextType);
+      setTitle(nextTitle);
+      setSubtitle(nextSubtitle);
+      setLyricsMode(nextLyricsMode);
+      setAudioUrl(nextAudioUrl);
+      setAudioFileName(nextAudioFileName);
+      setThemeBackground(nextThemeBg);
+      setBlocks(nextBlocks);
+      initialSnapshotRef.current = JSON.stringify({
+        type: nextType,
+        title: nextTitle,
+        subtitle: nextSubtitle,
+        lyricsMode: nextLyricsMode,
+        audioUrl: nextAudioUrl,
+        audioFileName: nextAudioFileName,
+        themeBackground: nextThemeBg,
+        blocks: nextBlocks
+      });
     } else {
+      const nextBlocks: SlideBlock[] = [
+        {
+          id: `blk-${Date.now()}`,
+          label: defaultType === 'song' ? t.lyricsModes.sections.verse : 'Slide 1',
+          lines: ['']
+        }
+      ];
       setType(defaultType);
       setTitle('');
       setSubtitle('');
@@ -119,15 +161,43 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
       setAudioUrl(undefined);
       setAudioFileName(undefined);
       setThemeBackground(THEME_PRESETS[0].value);
-      setBlocks([
-        {
-          id: `blk-${Date.now()}`,
-          label: defaultType === 'song' ? t.lyricsModes.sections.verse : 'Slide 1',
-          lines: ['']
-        }
-      ]);
+      setBlocks(nextBlocks);
+      initialSnapshotRef.current = JSON.stringify({
+        type: defaultType,
+        title: '',
+        subtitle: '',
+        lyricsMode: 'slide',
+        audioUrl: undefined,
+        audioFileName: undefined,
+        themeBackground: THEME_PRESETS[0].value,
+        blocks: nextBlocks
+      });
     }
-  }, [open, initialItem, defaultType, t]);
+  }, [open, initialItem, defaultType, t, onDirtyChange]);
+
+  const currentSnapshot = JSON.stringify({
+    type,
+    title,
+    subtitle,
+    lyricsMode,
+    audioUrl,
+    audioFileName,
+    themeBackground,
+    blocks
+  });
+  const isDirty = open && initialSnapshotRef.current !== '' && currentSnapshot !== initialSnapshotRef.current;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  const handleRequestClose = () => {
+    if (isDirty) {
+      setConfirmCloseOpen(true);
+      return;
+    }
+    onClose();
+  };
 
   const handleAddBlock = (label?: string) => {
     setBlocks((prev) => [
@@ -230,8 +300,7 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
     setThemeBackground(`url("${mediaUrl}") center / cover no-repeat`);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveCurrentItem = () => {
     const cleanedBlocks = blocks.map((b) => ({
       ...b,
       lines: b.lines.map((l) => l.trimEnd()).filter((l, i, arr) => l !== '' || arr.length === 1)
@@ -251,7 +320,14 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
       themeBackground,
       blocks: cleanedBlocks
     });
+    initialSnapshotRef.current = currentSnapshot;
+    setConfirmCloseOpen(false);
     onClose();
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveCurrentItem();
   };
 
   const sectionPresets = [
@@ -270,14 +346,14 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
       aria-labelledby={titleId}
       className="flex min-h-0 flex-1 flex-col overflow-hidden bg-app"
     >
-      <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <form ref={formRef} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-3 border-b border-subtle bg-panel px-[22px] py-3.5">
           <h2 id={titleId} className="m-0 text-[1.05rem] font-bold">
             {initialItem ? `${t.editor.edit}: ${initialItem.title}` : t.contentTypes[type]}
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleRequestClose}
             aria-label={t.editor.cancel}
             className="inline-flex rounded-lg border border-subtle bg-transparent p-1.5 transition-colors hover:bg-hover"
           >
@@ -363,6 +439,18 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
                   <Music size={12} />
                   {audioFileName ? audioFileName : 'Upload Audio'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setCloudAudioOpen(true)}
+                  className={cn(
+                    pillBtnCls(false),
+                    'border-violet-500/45 bg-violet-600/20 text-violet-800 hover:bg-violet-600/35 dark:text-violet-200'
+                  )}
+                  title="Select and download song audio from Cloud"
+                >
+                  <CloudDownload size={12} />
+                  Cloud
+                </button>
                 {audioUrl && (
                   <button
                     type="button"
@@ -389,7 +477,7 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
                   onClick={() => setSyncModalOpen(true)}
                   className={cn(
                     pillBtnCls(false),
-                    'border-purple-500/55 bg-purple-600/16 text-purple-300 hover:bg-purple-600/24'
+                    'border-purple-500/55 bg-purple-600/16 text-purple-700 hover:bg-purple-600/24 dark:text-purple-300'
                   )}
                   title="Open interactive line-by-line sync studio"
                 >
@@ -421,6 +509,7 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
               <BackgroundImagePicker
                 value={themeBackground}
                 onSelect={setThemeBackground}
+                onOpenCloudImages={() => setCloudImagesOpen(true)}
               />
             </div>
           </div>
@@ -554,7 +643,7 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
           </button>
 
           <div className="flex gap-2">
-            <button type="button" onClick={onClose} className={pillBtnCls(false)}>
+            <button type="button" onClick={handleRequestClose} className={pillBtnCls(false)}>
               {t.editor.cancel}
             </button>
             <button
@@ -575,6 +664,33 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
       blocks={blocks}
       onClose={() => setSyncModalOpen(false)}
       onApply={(updated) => setBlocks(updated)}
+    />
+
+    <CloudSongsAudioModal
+      open={cloudAudioOpen}
+      signalingRelayUrl={signalingRelayUrl}
+      onClose={() => setCloudAudioOpen(false)}
+      onSelectAudio={(url, fileName) => {
+        setAudioUrl(url);
+        setAudioFileName(fileName);
+      }}
+    />
+
+    <CloudImagesModal
+      open={cloudImagesOpen}
+      signalingRelayUrl={signalingRelayUrl}
+      onClose={() => setCloudImagesOpen(false)}
+      onSetBackground={setThemeBackground}
+    />
+
+    <UnsavedChangesDialog
+      open={confirmCloseOpen}
+      onKeepEditing={() => setConfirmCloseOpen(false)}
+      onDiscard={() => {
+        setConfirmCloseOpen(false);
+        onClose();
+      }}
+      onSaveAndClose={saveCurrentItem}
     />
     </>
   );

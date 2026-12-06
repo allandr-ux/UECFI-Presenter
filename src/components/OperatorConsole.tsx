@@ -100,8 +100,10 @@ import {
   restoreBundledMediaOnImport,
   saveUserMediaFile
 } from '../utils/mediaUpload';
-import { pingSignalingHealth, type LibraryKind } from '../utils/templateService';
-import { CloudLibraryModal } from './CloudLibraryModal';
+import { pingSignalingHealth } from '../utils/templateService';
+import { CloudBiblesModal } from './cloud/CloudBiblesModal';
+import { CloudLibraryContentModal } from './cloud/CloudLibraryContentModal';
+import { CloudImagesModal } from './cloud/CloudImagesModal';
 import { MainScreenView } from './MainScreenView';
 import { ScaledMainScreenPreview } from './ScaledMainScreenPreview';
 import { RemoteParticipantsPanel } from './RemoteParticipantsPanel';
@@ -112,6 +114,7 @@ import { BackgroundImagePicker } from './BackgroundImagePicker';
 import { DisplaySetupModal } from './DisplaySetupModal';
 import { BibleLibraryPanel } from './BibleLibraryPanel';
 import { ItemEditorModal } from './ItemEditorModal';
+import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import { SlideBuilderModal } from './SlideBuilderModal';
 import { CanvasSlideStage } from './CanvasSlideStage';
 import { BibleProgramPicker } from './BibleProgramPicker';
@@ -378,12 +381,35 @@ export const OperatorConsole: React.FC = () => {
   const [previewCamerasOn, setPreviewCamerasOn] = useState(false);
   const [libraryTab, setLibraryTab] = useState<'library' | 'verses'>('verses');
   const [centerMode, setCenterMode] = useState<'grid' | 'search' | 'settings' | 'editor'>('grid');
+  // Guards navigating away from the inline ItemEditorModal when there are unsaved edits.
+  const editorDirtyRef = useRef(false);
+  const pendingLeaveEditorActionRef = useRef<(() => void) | null>(null);
+  const [leaveEditorConfirmOpen, setLeaveEditorConfirmOpen] = useState(false);
+  const guardLeaveEditor = useCallback(
+    (action: () => void) => {
+      if (centerMode === 'editor' && editorDirtyRef.current) {
+        pendingLeaveEditorActionRef.current = action;
+        setLeaveEditorConfirmOpen(true);
+        return;
+      }
+      action();
+    },
+    [centerMode]
+  );
   const [libraryFilter, setLibraryFilter] = useState<'all' | 'song' | 'programItem'>('all');
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const addMenuRef = useRef<HTMLDivElement>(null);
   const [libraryIoMenuOpen, setLibraryIoMenuOpen] = useState(false);
-  const [cloudLibraryOpen, setCloudLibraryOpen] = useState(false);
-  const [cloudLibraryInitialKind, setCloudLibraryInitialKind] = useState<LibraryKind>('lyrics');
+  const [cloudBiblesOpen, setCloudBiblesOpen] = useState(false);
+  const [bibleSettingsReopenNonce, setBibleSettingsReopenNonce] = useState(0);
+  const [cloudContentOpen, setCloudContentOpen] = useState(false);
+  const [cloudImagesOpen, setCloudImagesOpen] = useState(false);
+  // Holds the background setter callback for whichever Quick Settings section opened CloudImagesModal.
+  const cloudImagesApplyBgRef = useRef<((cssValue: string) => void) | null>(null);
+  const openCloudImagesModal = useCallback((applyBg: (cssValue: string) => void) => {
+    cloudImagesApplyBgRef.current = applyBg;
+    setCloudImagesOpen(true);
+  }, []);
   const libraryIoMenuRef = useRef<HTMLDivElement>(null);
   const libraryImportInputRef = useRef<HTMLInputElement>(null);
   const [libraryIoNotice, setLibraryIoNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -2111,9 +2137,11 @@ export const OperatorConsole: React.FC = () => {
 
   // Selecting a Program Item loads it into Content Grid WITHOUT changing Live output
   const handleSelectProgramItem = (item: ProgramItem) => {
-    setBrowsingAdHocItem(null);
-    setBrowsingItemId(item.id);
-    setCenterMode('grid');
+    guardLeaveEditor(() => {
+      setBrowsingAdHocItem(null);
+      setBrowsingItemId(item.id);
+      setCenterMode('grid');
+    });
   };
 
   // Double-clicking a program item selects it, pushes it Live, and autoplays attached song audio.
@@ -3823,8 +3851,10 @@ export const OperatorConsole: React.FC = () => {
               if (centerMode === 'settings') {
                 setCenterMode('grid');
               } else {
-                refreshDisplaysAndRemote();
-                setCenterMode('settings');
+                guardLeaveEditor(() => {
+                  refreshDisplaysAndRemote();
+                  setCenterMode('settings');
+                });
               }
             }}
             title="Settings (Appearance, Displays, Local Remote, Online Relay, Video Feeds)"
@@ -4364,11 +4394,13 @@ export const OperatorConsole: React.FC = () => {
               <BibleLibraryPanel
                 onProjectVerseItem={handleProjectVerseItem}
                 onSelectVerseChapter={handleSelectVerseChapter}
-                onOpenAiSearch={() => setCenterMode((prev) => (prev === 'search' ? 'grid' : 'search'))}
-                onOpenCloudBibles={() => {
-                  setCloudLibraryInitialKind('bibles');
-                  setCloudLibraryOpen(true);
-                }}
+                onOpenAiSearch={() =>
+                  guardLeaveEditor(() =>
+                    setCenterMode((prev) => (prev === 'search' ? 'grid' : 'search'))
+                  )
+                }
+                onOpenCloudBibles={() => setCloudBiblesOpen(true)}
+                reopenSettingsNonce={bibleSettingsReopenNonce}
                 aiSearchOpen={centerMode === 'search'}
                 liveVerseLabel={
                   liveItem?.type === 'verse' && override === 'none'
@@ -4388,6 +4420,7 @@ export const OperatorConsole: React.FC = () => {
                 <div className="relative flex items-center gap-1 border-b border-subtle px-2 py-1.5">
                   {(
                     [
+                      { id: 'all', label: 'All' },
                       { id: 'song', label: t.contentTypes.song },
                       { id: 'programItem', label: t.contentTypes.programItem }
                     ] as const
@@ -4397,7 +4430,8 @@ export const OperatorConsole: React.FC = () => {
                       <button
                         key={f.id}
                         type="button"
-                        onClick={() => setLibraryFilter((prev) => (prev === f.id ? 'all' : f.id))}
+                        aria-pressed={active}
+                        onClick={() => setLibraryFilter(f.id)}
                         className={cn(
                           CREATE_BTN_CLS,
                           active
@@ -4412,8 +4446,8 @@ export const OperatorConsole: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => setCloudLibraryOpen(true)}
-                    title="Download Bibles, Lyrics, Docs, Songs & Images from Cloud"
+                    onClick={() => setCloudContentOpen(true)}
+                    title="Download Song Lyrics & Docs from Cloud"
                     className={cn(
                       CREATE_BTN_CLS,
                       'flex-none rounded-[5px] border border-violet-500/45 bg-violet-600/20 px-2 py-[5px] font-semibold text-violet-800 dark:text-violet-200 hover:bg-violet-600/35'
@@ -4489,7 +4523,7 @@ export const OperatorConsole: React.FC = () => {
                           type="button"
                           onClick={() => {
                             setLibraryIoMenuOpen(false);
-                            setCloudLibraryOpen(true);
+                            setCloudContentOpen(true);
                           }}
                           className={MENU_ITEM_BTN_CLS}
                         >
@@ -4820,6 +4854,10 @@ export const OperatorConsole: React.FC = () => {
               open={centerMode === 'editor'}
               initialItem={editingItem}
               defaultType={editorDefaultType}
+              signalingRelayUrl={participantSettings.signalingRelayUrl}
+              onDirtyChange={(dirty) => {
+                editorDirtyRef.current = dirty;
+              }}
               onClose={() => setCenterMode('grid')}
               onSave={handleSaveEditorItem}
             />
@@ -5489,6 +5527,7 @@ export const OperatorConsole: React.FC = () => {
                         <BackgroundImagePicker
                           value={activeBg}
                           onSelect={updateBg}
+                          onOpenCloudImages={() => openCloudImagesModal(updateBg)}
                           compact
                         />
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -6008,6 +6047,9 @@ export const OperatorConsole: React.FC = () => {
                       <BackgroundImagePicker
                         value={selectedItem.themeBackground}
                         onSelect={(bg) => handleUpdateSongStyle({ themeBackground: bg })}
+                        onOpenCloudImages={() =>
+                          openCloudImagesModal((bg) => handleUpdateSongStyle({ themeBackground: bg }))
+                        }
                         compact
                       />
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -6200,6 +6242,9 @@ export const OperatorConsole: React.FC = () => {
                     <BackgroundImagePicker
                       value={selectedItem.themeBackground}
                       onSelect={(bg) => handleUpdateDocStyle({ themeBackground: bg })}
+                      onOpenCloudImages={() =>
+                        openCloudImagesModal((bg) => handleUpdateDocStyle({ themeBackground: bg }))
+                      }
                       compact
                     />
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -6630,11 +6675,28 @@ export const OperatorConsole: React.FC = () => {
         }}
       />
 
-      <CloudLibraryModal
-        open={cloudLibraryOpen}
+      <CloudBiblesModal
+        open={cloudBiblesOpen}
         signalingRelayUrl={participantSettings.signalingRelayUrl}
-        initialKind={cloudLibraryInitialKind}
-        onClose={() => setCloudLibraryOpen(false)}
+        onClose={() => {
+          setCloudBiblesOpen(false);
+          setBibleSettingsReopenNonce((n) => n + 1);
+        }}
+        onBibleImported={async (bible) => {
+          await saveImportedBible(bible);
+          const stored = await loadImportedBibles();
+          biblesRef.current = stored;
+          publishBibleSyncBundle(stored);
+          window.dispatchEvent(new Event('uecfi:bibles-updated'));
+          setLibraryIoNotice({ ok: true, text: `Imported Bible "${bible.title}".` });
+        }}
+      />
+
+      <CloudLibraryContentModal
+        open={cloudContentOpen}
+        signalingRelayUrl={participantSettings.signalingRelayUrl}
+        initialKind={libraryFilter === 'programItem' ? 'docs' : 'lyrics'}
+        onClose={() => setCloudContentOpen(false)}
         onImportLibraryItems={(imported) => {
           setLibrary((prev) => {
             const existingIds = new Set(prev.map((it) => it.id));
@@ -6653,16 +6715,32 @@ export const OperatorConsole: React.FC = () => {
             text: `Imported ${imported.length} item${imported.length === 1 ? '' : 's'} from Cloud.`
           });
         }}
-        onBibleImported={async (bible) => {
-          await saveImportedBible(bible);
-          const stored = await loadImportedBibles();
-          biblesRef.current = stored;
-          publishBibleSyncBundle(stored);
-          window.dispatchEvent(new Event('uecfi:bibles-updated'));
-          setLibraryIoNotice({ ok: true, text: `Imported Bible "${bible.title}".` });
+      />
+
+      <CloudImagesModal
+        open={cloudImagesOpen}
+        signalingRelayUrl={participantSettings.signalingRelayUrl}
+        onClose={() => setCloudImagesOpen(false)}
+        onSetBackground={(cssValue) => {
+          cloudImagesApplyBgRef.current?.(cssValue);
         }}
-        onMediaSaved={(_kind, title) => {
-          setLibraryIoNotice({ ok: true, text: `Saved "${title}" locally.` });
+        onImageSaved={(title) => {
+          setLibraryIoNotice({ ok: true, text: `Saved "${title}" to Saved Images.` });
+        }}
+      />
+
+      <UnsavedChangesDialog
+        open={leaveEditorConfirmOpen}
+        onKeepEditing={() => {
+          pendingLeaveEditorActionRef.current = null;
+          setLeaveEditorConfirmOpen(false);
+        }}
+        onDiscard={() => {
+          const next = pendingLeaveEditorActionRef.current;
+          pendingLeaveEditorActionRef.current = null;
+          editorDirtyRef.current = false;
+          setLeaveEditorConfirmOpen(false);
+          next?.();
         }}
       />
 

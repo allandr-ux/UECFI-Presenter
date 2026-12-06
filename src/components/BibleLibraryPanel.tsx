@@ -14,6 +14,7 @@ interface BibleLibraryPanelProps {
   onSelectVerseChapter?: (item: ProgramItem, highlightBlockIndex?: number) => void;
   onOpenAiSearch?: () => void;
   onOpenCloudBibles?: () => void;
+  reopenSettingsNonce?: number;
   aiSearchOpen?: boolean;
   liveVerseLabel?: string;
 }
@@ -44,6 +45,7 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
   onSelectVerseChapter,
   onOpenAiSearch,
   onOpenCloudBibles,
+  reopenSettingsNonce = 0,
   aiSearchOpen = false,
   liveVerseLabel
 }) => {
@@ -76,6 +78,13 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
   const [importError, setImportError] = useState<string | null>(null);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Reopen Bible Settings modal when returning from the Cloud Bibles modal.
+  useEffect(() => {
+    if (reopenSettingsNonce > 0) {
+      setSettingsOpen(true);
+    }
+  }, [reopenSettingsNonce]);
   const [renamingBibleId, setRenamingBibleId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [confirmDeleteBibleId, setConfirmDeleteBibleId] = useState<string | null>(null);

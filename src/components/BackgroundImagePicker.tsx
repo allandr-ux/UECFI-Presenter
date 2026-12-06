@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Image as ImageIcon, Upload, X } from 'lucide-react';
+import { CloudDownload, Image as ImageIcon, Upload, X } from 'lucide-react';
 import { useSavedBgImages } from '../utils/bgImageStore';
 import { saveUserMediaFile } from '../utils/mediaUpload';
 import { cn } from '../utils/cn';
@@ -8,16 +8,20 @@ interface BackgroundImagePickerProps {
   value?: string;
   onSelect: (cssValue: string) => void;
   compact?: boolean;
+  /** Optional callback to open the Cloud Background Images modal from Quick Settings. */
+  onOpenCloudImages?: () => void;
 }
 
 /**
  * Reusable background image control: lets the user upload a new image
- * (persisted globally to IndexedDB) or pick from previously uploaded images.
+ * (persisted globally to IndexedDB), pick from previously uploaded images,
+ * or browse Cloud background images when enabled.
  */
 export const BackgroundImagePicker: React.FC<BackgroundImagePickerProps> = ({
   value,
   onSelect,
-  compact = false
+  compact = false,
+  onOpenCloudImages
 }) => {
   const { images, saveImage, deleteImage } = useSavedBgImages();
   const [galleryOpen, setGalleryOpen] = useState(false);
@@ -57,6 +61,23 @@ export const BackgroundImagePicker: React.FC<BackgroundImagePickerProps> = ({
           <Upload size={compact ? 11 : 13} />
           Upload
         </button>
+
+        {onOpenCloudImages && (
+          <button
+            type="button"
+            onClick={onOpenCloudImages}
+            title="Browse Cloud background images"
+            className={cn(
+              'inline-flex items-center gap-1 border border-violet-500/45 bg-violet-600/20 font-semibold text-violet-800 transition-colors hover:bg-violet-600/35 dark:text-violet-200',
+              compact
+                ? 'rounded-md px-[7px] py-[3px] text-[0.7rem]'
+                : 'rounded-[7px] px-2.5 py-[5px] text-[0.76rem]'
+            )}
+          >
+            <CloudDownload size={compact ? 11 : 13} />
+            Cloud
+          </button>
+        )}
 
         {images.length > 0 && (
           <button
