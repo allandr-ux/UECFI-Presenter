@@ -375,7 +375,7 @@ export interface ProgramItem {
   songHighlightOutlineWidth?: number;
   songHighlightOutlineColor?: string;
   songMaxFontSize?: number; // Max font size in px for auto-scaling song lyrics
-  songWrapSmallRatios?: boolean; // Allow song lines to wrap on narrower aspect ratios (< 1.5); off by default
+  songWrapSmallRatios?: boolean; // Force song lyric lines to wrap onto multiple lines; off by default
   audioUrl?: string; // Attached audio track (Data URL) for timed lyrics
   audioFileName?: string; // Display name for attached audio track
   bibleLayout?: BibleLayoutMode; // Applicable for verses

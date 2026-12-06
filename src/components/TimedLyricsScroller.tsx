@@ -17,6 +17,8 @@ interface TimedLyricsScrollerProps {
   title?: string;
   titleColor?: string;
   maxFontSize?: number;
+  /** Force lyric lines to wrap onto multiple lines regardless of aspect ratio. */
+  wrapLines?: boolean;
   wrapBelowRatio?: number;
 }
 
@@ -42,6 +44,7 @@ export const TimedLyricsScroller: React.FC<TimedLyricsScrollerProps> = React.mem
   title,
   titleColor = '#cbd5e1',
   maxFontSize,
+  wrapLines = false,
   wrapBelowRatio
 }) => {
   const [isWrapped, setIsWrapped] = useState(false);
@@ -119,16 +122,18 @@ export const TimedLyricsScroller: React.FC<TimedLyricsScrollerProps> = React.mem
         ? 22
         : Math.max(minSize, maxFontSize ?? Math.min(76, Math.round(refDim * 0.085)));
       const shouldWrap =
-        wrapBelowRatio !== undefined &&
-        viewport.clientHeight > 0 &&
-        viewport.clientWidth / viewport.clientHeight < wrapBelowRatio;
+        wrapLines ||
+        (wrapBelowRatio !== undefined &&
+          viewport.clientHeight > 0 &&
+          viewport.clientWidth / viewport.clientHeight < wrapBelowRatio);
       setIsWrapped(shouldWrap);
 
       measureEl.style.whiteSpace = shouldWrap ? 'normal' : 'nowrap';
       measureEl.style.width = shouldWrap ? `${availableWidth}px` : 'auto';
       measureEl.style.overflowWrap = shouldWrap ? 'break-word' : 'normal';
       measureEl.style.textWrap = shouldWrap ? 'balance' : 'nowrap';
-      const maxLineHeightPx = viewport.clientHeight * 0.28;
+      // Give wrapped lines enough vertical headroom to scale up to larger maxFontSize values (up to 200px).
+      const maxLineHeightPx = viewport.clientHeight * 0.48;
 
       let low = minSize;
       let high = maxSize;
@@ -153,7 +158,7 @@ export const TimedLyricsScroller: React.FC<TimedLyricsScrollerProps> = React.mem
     const observer = new ResizeObserver(() => fitWidth());
     if (viewportRef.current) observer.observe(viewportRef.current);
     return () => observer.disconnect();
-  }, [longestLine, compact, maxFontSize, wrapBelowRatio]);
+  }, [longestLine, compact, maxFontSize, wrapLines, wrapBelowRatio]);
 
   useLayoutEffect(() => {
     const updateOffset = () => {

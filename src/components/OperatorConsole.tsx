@@ -6121,7 +6121,7 @@ export const OperatorConsole: React.FC = () => {
                       <input
                         type="range"
                         min={44}
-                        max={120}
+                        max={200}
                         step={2}
                         value={selectedItem.songMaxFontSize ?? 88}
                         onChange={(e) =>
@@ -6151,7 +6151,7 @@ export const OperatorConsole: React.FC = () => {
                       <input
                         type="range"
                         min={44}
-                        max={120}
+                        max={200}
                         step={2}
                         value={overflowConfig.songMaxFontSize ?? selectedItem.songMaxFontSize ?? 88}
                         onChange={(e) =>
@@ -6163,9 +6163,9 @@ export const OperatorConsole: React.FC = () => {
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className="text-[0.74rem] font-semibold text-text-secondary"
-                        title="Allow long lyric lines to wrap on narrower aspect ratios (e.g. 4:3, 1:1, 9:16)"
+                        title="Force long lyric lines to wrap onto multiple lines"
                       >
-                        Wrap on Narrow Ratios
+                        Wrap Lines
                       </span>
                       <button
                         type="button"

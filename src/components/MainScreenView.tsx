@@ -445,9 +445,7 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
           title={item.title}
           titleColor={item.songTitleColor}
           maxFontSize={liveState.songMaxFontSize ?? item.songMaxFontSize ?? 88}
-          wrapBelowRatio={
-            (liveState.songWrapSmallRatios ?? item.songWrapSmallRatios) ? 1.5 : undefined
-          }
+          wrapLines={Boolean(liveState.songWrapSmallRatios ?? item.songWrapSmallRatios)}
         />
       );
     }
@@ -502,10 +500,7 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
                   minSize={compact ? 10 : 18}
                   maxSize={compact ? 26 : (liveState.songMaxFontSize ?? item.songMaxFontSize ?? 88)}
                   lineHeight={1.22}
-                  noWrap
-                  wrapBelowRatio={
-                    (liveState.songWrapSmallRatios ?? item.songWrapSmallRatios) ? 1.5 : undefined
-                  }
+                  noWrap={!(liveState.songWrapSmallRatios ?? item.songWrapSmallRatios)}
                   style={{
                     textAlign: 'center',
                     fontWeight: 700,
