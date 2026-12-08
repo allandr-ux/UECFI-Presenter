@@ -4,7 +4,7 @@ import { useTerminology } from '../hooks/useTerminology';
 import { AutoFitText } from './AutoFitText';
 import { CanvasSlideStage } from './CanvasSlideStage';
 import { TimedLyricsScroller } from './TimedLyricsScroller';
-import { findActiveTimedLineIndex, flattenSongTimedLines } from '../utils/timedLyrics';
+import { findActiveTimedLineIndex, flattenSongTimedLines, getLyricsLeadTimeSec } from '../utils/timedLyrics';
 
 interface MainScreenViewProps {
   liveState: LiveState | null;
@@ -423,10 +423,12 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
   if (item.type === 'song' && liveState.lyricsMode === 'timed') {
     const timedLines = flattenSongTimedLines(blocks);
     if (timedLines.length > 0) {
+      const leadTimeSec = getLyricsLeadTimeSec(liveState.lyricsLeadTimeMs ?? item.lyricsLeadTimeMs);
       const activeLineIdx = findActiveTimedLineIndex(
         timedLines,
         liveState.audioCurrentTimeSec,
-        liveState.activeBlockIndex
+        liveState.activeBlockIndex,
+        leadTimeSec
       );
       return (
         <TimedLyricsScroller
@@ -446,6 +448,7 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
           titleColor={item.songTitleColor}
           maxFontSize={liveState.songMaxFontSize ?? item.songMaxFontSize ?? 88}
           wrapLines={Boolean(liveState.songWrapSmallRatios ?? item.songWrapSmallRatios)}
+          leadTimeSec={leadTimeSec}
         />
       );
     }

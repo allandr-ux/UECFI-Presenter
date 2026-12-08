@@ -20,6 +20,7 @@ interface TimedLyricsScrollerProps {
   /** Force lyric lines to wrap onto multiple lines regardless of aspect ratio. */
   wrapLines?: boolean;
   wrapBelowRatio?: number;
+  leadTimeSec?: number;
 }
 
 const COUNT_IN_DOT_COUNT = 5;
@@ -45,7 +46,8 @@ export const TimedLyricsScroller: React.FC<TimedLyricsScrollerProps> = React.mem
   titleColor = '#cbd5e1',
   maxFontSize,
   wrapLines = false,
-  wrapBelowRatio
+  wrapBelowRatio,
+  leadTimeSec = TIMED_LYRICS_LEAD_TIME_SEC
 }) => {
   const [isWrapped, setIsWrapped] = useState(false);
   const dimAlpha = Math.min(0.85, Math.max(0, bgDim / 100));
@@ -77,7 +79,7 @@ export const TimedLyricsScroller: React.FC<TimedLyricsScrollerProps> = React.mem
   const firstLineTimeSec = lines[0]?.timeSec;
   const effectiveStartSec =
     typeof firstLineTimeSec === 'number' && !Number.isNaN(firstLineTimeSec)
-      ? Math.max(0, firstLineTimeSec - TIMED_LYRICS_LEAD_TIME_SEC)
+      ? Math.max(0, firstLineTimeSec - leadTimeSec)
       : undefined;
   const endBufferSec =
     typeof effectiveStartSec === 'number' ? Math.min(1.0, effectiveStartSec * 0.2) : 0;

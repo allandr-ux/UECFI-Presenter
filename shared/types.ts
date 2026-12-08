@@ -376,6 +376,7 @@ export interface ProgramItem {
   songHighlightOutlineColor?: string;
   songMaxFontSize?: number; // Max font size in px for auto-scaling song lyrics
   songWrapSmallRatios?: boolean; // Force song lyric lines to wrap onto multiple lines; off by default
+  lyricsLeadTimeMs?: number; // Lead time in ms (0..5000, step 100) to advance timed lyrics before timestamps
   audioUrl?: string; // Attached audio track (Data URL) for timed lyrics
   audioFileName?: string; // Display name for attached audio track
   bibleLayout?: BibleLayoutMode; // Applicable for verses
@@ -460,6 +461,7 @@ export interface LiveState {
   verseMaxFontSize?: number;
   songMaxFontSize?: number;
   songWrapSmallRatios?: boolean;
+  lyricsLeadTimeMs?: number;
   activeItem: ProgramItem | null;
   programItems?: ProgramItemSummary[];
   nextItemTitle: string | null;

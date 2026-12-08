@@ -125,7 +125,8 @@ import {
   findActiveTimedLineIndex,
   findBlockIndexForTime,
   flattenSongTimedLines,
-  formatTimestamp
+  formatTimestamp,
+  getLyricsLeadTimeSec
 } from '../utils/timedLyrics';
 import { loadImportedBibles, saveImportedBible } from '../utils/bibleStorage';
 import { resolveVerseItemWithActiveBibles } from '../utils/bibleVerseResolver';
@@ -955,6 +956,7 @@ export const OperatorConsole: React.FC = () => {
       verseMaxFontSize: liveItem?.verseMaxFontSize ?? 72,
       songMaxFontSize: liveItem?.songMaxFontSize ?? 88,
       songWrapSmallRatios: liveItem?.songWrapSmallRatios ?? false,
+      lyricsLeadTimeMs: liveItem?.type === 'song' ? liveItem.lyricsLeadTimeMs : undefined,
       activeItem: liveItem,
       programItems: programItemSummaries,
       nextItemTitle: nextItem?.title ?? null,
@@ -2673,6 +2675,7 @@ export const OperatorConsole: React.FC = () => {
         | 'songBgDim'
         | 'songMaxFontSize'
         | 'songWrapSmallRatios'
+        | 'lyricsLeadTimeMs'
         | 'themeBackground'
       >
     >
@@ -2893,7 +2896,11 @@ export const OperatorConsole: React.FC = () => {
       if (!audio || audio.paused || scrubberSeekingRef.current) return;
       const current = audio.currentTime;
       setAudioTime(current);
-      const idx = findBlockIndexForTime(liveTimedAudioItem.blocks, current);
+      const idx = findBlockIndexForTime(
+        liveTimedAudioItem.blocks,
+        current,
+        getLyricsLeadTimeSec(liveTimedAudioItem.lyricsLeadTimeMs)
+      );
       if (idx !== null && idx !== activeBlockIndex) {
         setActiveBlockIndex(idx);
         setOverride('none');
@@ -3924,7 +3931,11 @@ export const OperatorConsole: React.FC = () => {
             const current = e.currentTarget.currentTime;
             setAudioTime(current);
             if (!e.currentTarget.paused) {
-              const idx = findBlockIndexForTime(liveTimedAudioItem.blocks, current);
+              const idx = findBlockIndexForTime(
+        liveTimedAudioItem.blocks,
+        current,
+        getLyricsLeadTimeSec(liveTimedAudioItem.lyricsLeadTimeMs)
+      );
               if (idx !== null && idx !== activeBlockIndex) {
                 setActiveBlockIndex(idx);
                 setOverride('none');
@@ -5950,7 +5961,11 @@ export const OperatorConsole: React.FC = () => {
                       if (audioRef.current) {
                         audioRef.current.currentTime = next;
                       }
-                      const idx = findBlockIndexForTime(liveTimedAudioItem.blocks, next);
+                      const idx = findBlockIndexForTime(
+                        liveTimedAudioItem.blocks,
+                        next,
+                        getLyricsLeadTimeSec(liveTimedAudioItem.lyricsLeadTimeMs)
+                      );
                       if (idx !== null) {
                         setActiveBlockIndex(idx);
                       }
@@ -6074,7 +6089,11 @@ export const OperatorConsole: React.FC = () => {
                                     if (audioRef.current) {
                                       audioRef.current.currentTime = next;
                                     }
-                                    const idx = findBlockIndexForTime(selectedItem.blocks, next);
+                                    const idx = findBlockIndexForTime(
+                                      selectedItem.blocks,
+                                      next,
+                                      getLyricsLeadTimeSec(selectedItem.lyricsLeadTimeMs)
+                                    );
                                     if (idx !== null) {
                                       setActiveBlockIndex(idx);
                                     }
@@ -6108,6 +6127,40 @@ export const OperatorConsole: React.FC = () => {
                         <Clock size={12} />
                         Open Sync Studio
                       </button>
+
+                      <div className="mt-1 flex flex-col gap-1 border-t border-subtle pt-2">
+                        <div className="flex items-center justify-between text-[0.74rem] font-semibold text-text-secondary">
+                          <span>Advance Lyrics</span>
+                          <div className="flex items-center gap-2">
+                            {(selectedItem.lyricsLeadTimeMs ?? 1000) !== 1000 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateSongStyle({ lyricsLeadTimeMs: undefined })
+                                }
+                                className="border-0 bg-transparent p-0 text-[0.7rem] text-sky-400 underline"
+                              >
+                                Reset
+                              </button>
+                            )}
+                            <span className="tabular-nums text-text-primary">
+                              {selectedItem.lyricsLeadTimeMs ?? 1000}ms
+                            </span>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={5000}
+                          step={100}
+                          value={selectedItem.lyricsLeadTimeMs ?? 1000}
+                          onChange={(e) =>
+                            handleUpdateSongStyle({ lyricsLeadTimeMs: Number(e.target.value) })
+                          }
+                          title="Show and highlight each lyric line earlier by this many milliseconds (0–5000ms)"
+                          className="w-full"
+                        />
+                      </div>
                     </div>
                   )}
 

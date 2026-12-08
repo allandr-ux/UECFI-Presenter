@@ -75,6 +75,17 @@ export function flattenSongTimedLines(blocks: SlideBlock[]): TimedLyricLine[] {
 export const TIMED_LYRICS_LEAD_TIME_SEC = 1.0;
 
 /**
+ * Converts a per-song `lyricsLeadTimeMs` preference (0..5000 ms) to seconds,
+ * falling back to `TIMED_LYRICS_LEAD_TIME_SEC` when unset.
+ */
+export function getLyricsLeadTimeSec(leadTimeMs?: number): number {
+  if (typeof leadTimeMs !== 'number' || Number.isNaN(leadTimeMs)) {
+    return TIMED_LYRICS_LEAD_TIME_SEC;
+  }
+  return Math.max(0, Math.min(5, leadTimeMs / 1000));
+}
+
+/**
  * Finds the active line index for a given audio playback time.
  * Returns -1 when timestamps exist but playback has not reached the first line yet.
  * Falls back to the first line of `fallbackBlockIndex` if no line timestamps exist.
