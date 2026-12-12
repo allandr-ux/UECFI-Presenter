@@ -418,7 +418,12 @@ export const RemoteViewer: React.FC = () => {
           attentionBlockIndex: undefined,
           participants: undefined,
           participantList: undefined,
-          overflow: undefined
+          overflow: undefined,
+          // Keep song lyrics unwrapped on the Android app even when Wrap Lines is enabled on desktop.
+          songWrapSmallRatios: false,
+          activeItem: liveState.activeItem
+            ? { ...liveState.activeItem, songWrapSmallRatios: false }
+            : liveState.activeItem
         }
       : null
     : viewMode === 'overflow'
