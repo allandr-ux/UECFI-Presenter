@@ -39,6 +39,7 @@ data class LiveState(
   val audioVolume: Float = 1f,
   val bibleLayout: String = "primary", // "primary" | "secondary" | "stacked"
   val verseMaxFontSize: Int? = null,
+  val androidVerseMaxFontSize: Int? = null, // Android-only override set from desktop Inspector
   val activeItem: ProgramItem? = null,
   val programItems: List<ProgramItemSummary> = emptyList(),
   val nextItemTitle: String? = null,

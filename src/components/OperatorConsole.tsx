@@ -71,6 +71,7 @@ import type {
   ContentType,
   DisplayInfo,
   LiveState,
+  LiveVideoControlState,
   OperatorChatMessage,
   LyricsDisplayMode,
   OutputOverride,
@@ -89,6 +90,7 @@ import type {
   UpdateStatus
 } from '../../shared/types';
 import { useTerminology } from '../hooks/useTerminology';
+import { getBlockVideoElements } from '../utils/videoUtils';
 import { INITIAL_PROGRAM, SAMPLE_LIBRARY_ITEMS } from '../data/sampleData';
 import {
   hydrateProgram,
@@ -101,6 +103,7 @@ import {
   restoreBundledMediaOnImport,
   saveUserMediaFile
 } from '../utils/mediaUpload';
+import { saveBackgroundImagesFromItems } from '../utils/bgImageStore';
 import { pingSignalingHealth } from '../utils/templateService';
 import { CloudBiblesModal } from './cloud/CloudBiblesModal';
 import { CloudLibraryContentModal } from './cloud/CloudLibraryContentModal';
@@ -129,7 +132,11 @@ import {
   getLyricsLeadTimeSec
 } from '../utils/timedLyrics';
 import { loadImportedBibles, saveImportedBible } from '../utils/bibleStorage';
-import { resolveVerseItemWithActiveBibles } from '../utils/bibleVerseResolver';
+import {
+  notifyBibleSettingsChanged,
+  readSavedBibleLayout,
+  resolveVerseItemWithActiveBibles
+} from '../utils/bibleVerseResolver';
 import { parseBibleXml } from '../utils/bibleXmlParser';
 import { readTextFileWithEncoding } from '../utils/textEncoding';
 import uecfiLogoTiny from '../assets/uecfi-logo-tiny.png';
@@ -312,6 +319,10 @@ export const OperatorConsole: React.FC = () => {
               : 'auto',
           layout: parsed.layout === 'full' ? 'full' : 'custom',
           fullCropSides: parsed.fullCropSides !== false,
+          verseMaxFontSize:
+            typeof parsed.verseMaxFontSize === 'number' ? parsed.verseMaxFontSize : undefined,
+          songMaxFontSize:
+            typeof parsed.songMaxFontSize === 'number' ? parsed.songMaxFontSize : undefined,
           studioBackground: parsed.studioBackground,
           studioPresentationBox: parsed.studioPresentationBox,
           studioParticipantBox: parsed.studioParticipantBox,
@@ -322,6 +333,12 @@ export const OperatorConsole: React.FC = () => {
       // Ignore malformed saved overflow layout
     }
     return { enabled: false, layout: 'custom', fullCropSides: true };
+  });
+  // Android-only verse font size override (undefined = follow Main). Persisted
+  // separately from per-item/overflow sizes so desktop screens are unaffected.
+  const [androidVerseMaxFontSize, setAndroidVerseMaxFontSize] = useState<number | undefined>(() => {
+    const saved = Number(localStorage.getItem('uecfi_android_verse_max_font_v1'));
+    return Number.isFinite(saved) && saved > 0 ? saved : undefined;
   });
   const mainRoomStreamRef = useRef<MediaStream | null>(null);
   const mainRoomBroadcasterRef = useRef<ParticipantBroadcaster | null>(null);
@@ -481,6 +498,17 @@ export const OperatorConsole: React.FC = () => {
   const [audioTime, setAudioTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const [audioVolume, setAudioVolume] = useState(1);
+  const [slideVideoState, setSlideVideoState] = useState<LiveVideoControlState>({
+    playing: false,
+    muted: undefined,
+    commandSeq: 0
+  });
+  const [liveVideoProgress, setLiveVideoProgress] = useState<{
+    timeSec: number;
+    durationSec: number;
+    playing: boolean;
+  }>({ timeSec: 0, durationSec: 0, playing: false });
+  const videoScrubberSeekingRef = useRef(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMinimized, setChatMinimized] = useState(false);
@@ -933,6 +961,40 @@ export const OperatorConsole: React.FC = () => {
     [program.items]
   );
 
+  const liveVideoSlideKey = `${override}:${liveItem?.id ?? ''}:${activeBlockIndex}:${attentionBlockIndex}`;
+  const liveSlideBlock = useMemo(() => {
+    if (override === 'blackout' || override === 'clearText') return null;
+    if (override === 'showAttention') {
+      return effectiveAttentionSlide.blocks[attentionBlockIndex] ?? effectiveAttentionSlide.blocks[0] ?? null;
+    }
+    if (override === 'showLogo' || !liveItem) {
+      return logoSlide?.blocks?.[0] ?? null;
+    }
+    return liveItem.blocks[activeBlockIndex] ?? liveItem.blocks[0] ?? null;
+  }, [override, effectiveAttentionSlide, attentionBlockIndex, liveItem, activeBlockIndex, logoSlide]);
+
+  const liveSlideVideos = useMemo(
+    () => getBlockVideoElements(liveSlideBlock),
+    [liveSlideBlock]
+  );
+
+  useEffect(() => {
+    const firstVideo = liveSlideVideos[0];
+    // Never autoplay videos when going live; operator triggers Play manually.
+    setSlideVideoState({
+      playing: false,
+      muted: firstVideo?.videoMuted,
+      commandSeq: 0
+    });
+    setLiveVideoProgress({
+      timeSec: firstVideo?.videoStartSec ?? 0,
+      durationSec: 0,
+      playing: false
+    });
+    // Reset only when the active slide/override target changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveVideoSlideKey]);
+
   const audioTimeRef = useRef(audioTime);
   audioTimeRef.current = audioTime;
 
@@ -954,6 +1016,7 @@ export const OperatorConsole: React.FC = () => {
         liveItem?.type === 'song' && liveItem?.lyricsMode === 'timed' ? audioVolume : undefined,
       bibleLayout: liveItem?.bibleLayout ?? 'stacked',
       verseMaxFontSize: liveItem?.verseMaxFontSize ?? 72,
+      androidVerseMaxFontSize,
       songMaxFontSize: liveItem?.songMaxFontSize ?? 88,
       songWrapSmallRatios: liveItem?.songWrapSmallRatios ?? false,
       lyricsLeadTimeMs: liveItem?.type === 'song' ? liveItem.lyricsLeadTimeMs : undefined,
@@ -974,6 +1037,7 @@ export const OperatorConsole: React.FC = () => {
         participantStageConfig.liveParticipantIds.length > 0 &&
         returnFeedConfig.autoMuteWhenLive &&
         !returnAudioManualUnmute,
+      slideVideo: liveSlideVideos.length > 0 ? slideVideoState : undefined,
       updatedAt: Date.now()
     }),
     [
@@ -992,9 +1056,12 @@ export const OperatorConsole: React.FC = () => {
       participantStageConfig,
       participants,
       overflowConfig,
+      androidVerseMaxFontSize,
       returnFeedConfig.audioDeviceId,
       returnFeedConfig.autoMuteWhenLive,
-      returnAudioManualUnmute
+      returnAudioManualUnmute,
+      liveSlideVideos.length,
+      slideVideoState
     ]
   );
 
@@ -2708,6 +2775,19 @@ export const OperatorConsole: React.FC = () => {
     });
   };
 
+  const updateAndroidVerseMaxFontSize = (size: number | undefined) => {
+    setAndroidVerseMaxFontSize(size);
+    try {
+      if (size === undefined) {
+        localStorage.removeItem('uecfi_android_verse_max_font_v1');
+      } else {
+        localStorage.setItem('uecfi_android_verse_max_font_v1', String(size));
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
   const handleUpdateDocStyle = (
     patch: Partial<
       Pick<
@@ -2748,6 +2828,15 @@ export const OperatorConsole: React.FC = () => {
     const updated: ProgramItem = isStackedVerse
       ? { ...selectedItem, verseStackedThemeBackground: bgValue }
       : { ...selectedItem, themeBackground: bgValue };
+    // Keep ad-hoc verse backgrounds as the default for the next chapter/verse,
+    // matching the background picker, which persists via handleUpdateVerseStyle.
+    if (selectedItem.type === 'verse' && browsingAdHocItem?.id === selectedItem.id) {
+      persistVerseStylePatch(
+        isStackedVerse
+          ? { verseStackedThemeBackground: bgValue }
+          : { themeBackground: bgValue }
+      );
+    }
     if (browsingAdHocItem && browsingAdHocItem.id === selectedItem.id) {
       setBrowsingAdHocItem(updated);
     }
@@ -2975,11 +3064,9 @@ export const OperatorConsole: React.FC = () => {
     if (stored.length === 0) return;
     const savedPrimary = localStorage.getItem('uecfi_bible_primary_id') || '';
     const savedSecondary = localStorage.getItem('uecfi_bible_secondary_id') ?? '';
-    const savedLayout = localStorage.getItem('uecfi_bible_layout');
-    const fallbackLayout: import('../../shared/types').BibleLayoutMode =
-      savedLayout === 'primary' || savedLayout === 'secondary' || savedLayout === 'stacked'
-        ? savedLayout
-        : 'stacked';
+    // The Bible tab settings write only `uecfi_bible_layout`, so prefer it over
+    // the persisted verse-style default, which the settings modal never updates.
+    const savedLayout = readSavedBibleLayout();
     const primaryBible =
       (savedPrimary ? stored.find((b) => b.id === savedPrimary) : undefined) ?? stored[0] ?? null;
     const secondaryBible =
@@ -2988,7 +3075,7 @@ export const OperatorConsole: React.FC = () => {
         : null;
     const styleWithLayout = {
       ...defaultVerseStyleRef.current,
-      bibleLayout: defaultVerseStyleRef.current.bibleLayout ?? fallbackLayout
+      bibleLayout: savedLayout ?? defaultVerseStyleRef.current.bibleLayout ?? 'stacked'
     };
     window.presenterAPI?.updateBibleSyncBundle({
       primaryBible,
@@ -3016,10 +3103,19 @@ export const OperatorConsole: React.FC = () => {
 
   const applySavedVerseStyle = useCallback((item: ProgramItem): ProgramItem => {
     if (item.type !== 'verse') return item;
+    // Ad-hoc verses (Bible tab / search / remote) follow the last layout chosen
+    // in the Bible tab settings or the Inspector. Both write `uecfi_bible_layout`,
+    // so it wins over the layout stamped on the item by its builder (which may
+    // be stale) and over the persisted verse-style default. Program/Library
+    // verses keep their own layout because they never come through here.
+    const hasSecondary = item.blocks.some(
+      (b) => b.secondaryLines && b.secondaryLines.length > 0
+    );
+    const preferredLayout = readSavedBibleLayout() ?? defaultVerseStyleRef.current.bibleLayout;
     return {
       ...item,
       ...defaultVerseStyleRef.current,
-      bibleLayout: item.bibleLayout ?? defaultVerseStyleRef.current.bibleLayout
+      bibleLayout: hasSecondary ? (preferredLayout ?? item.bibleLayout) : 'primary'
     };
   }, []);
 
@@ -3027,12 +3123,15 @@ export const OperatorConsole: React.FC = () => {
     if (!selectedItem) return;
     const isAdHoc = Boolean(browsingAdHocItem && browsingAdHocItem.id === selectedItem.id);
     if (isAdHoc) {
-      persistVerseStylePatch({ bibleLayout: layout });
       try {
         localStorage.setItem('uecfi_bible_layout', layout);
       } catch {
         // Ignore storage quota errors
       }
+      persistVerseStylePatch({ bibleLayout: layout });
+      // Let the Bible tab panel pick up the new layout so the next chapter or
+      // verse it builds does not revert to its previously cached choice.
+      notifyBibleSettingsChanged();
     }
     const updated = { ...selectedItem, bibleLayout: layout };
     if (browsingAdHocItem && browsingAdHocItem.id === selectedItem.id) {
@@ -3326,6 +3425,8 @@ export const OperatorConsole: React.FC = () => {
       const rawMediaAssets =
         raw && typeof raw === 'object' ? (raw as { mediaAssets?: unknown }).mediaAssets : undefined;
       const restoredItems = await restoreBundledMediaOnImport(validItems, rawMediaAssets);
+      // Offer any imported background images in the saved background images picker.
+      await saveBackgroundImagesFromItems(restoredItems);
 
       const importedName =
         raw && typeof raw === 'object' && typeof (raw as { name?: unknown }).name === 'string'
@@ -3613,6 +3714,8 @@ export const OperatorConsole: React.FC = () => {
         ...additions,
         ...prev.map((item) => replacements.get(item.id) ?? item)
       ]);
+      // Offer any imported background images in the saved background images picker.
+      void saveBackgroundImagesFromItems([...additions, ...replacements.values()]);
     }
 
     const parts: string[] = [];
@@ -3824,6 +3927,8 @@ export const OperatorConsole: React.FC = () => {
   };
 
   const handleAddVerseToProgram = (item: ProgramItem) => {
+    // Offer any background image it carries in the saved background images picker.
+    void saveBackgroundImagesFromItems([item]);
     setProgramRef((prev) => ({
       ...prev,
       entries: [...prev.entries, { kind: 'verse', item }]
@@ -5340,6 +5445,7 @@ export const OperatorConsole: React.FC = () => {
                           selectedItem.themeBackground ||
                           'linear-gradient(135deg, #090d16 0%, #1e293b 100%)'
                         }
+                        backgroundEffect={block.backgroundEffect}
                       />
                     </div>
                   ) : (
@@ -5348,6 +5454,7 @@ export const OperatorConsole: React.FC = () => {
                       style={{ aspectRatio: mainScreenAspectRatio }}
                     >
                       <ScaledMainScreenPreview
+                        videoMode="thumbnail"
                         liveState={{
                           ...liveState,
                           activeItem: selectedItem,
@@ -5604,6 +5711,17 @@ export const OperatorConsole: React.FC = () => {
               style={{ aspectRatio: mainScreenAspectRatio }}
             >
               <ScaledMainScreenPreview
+                videoMode="monitor"
+                onVideoProgress={(timeSec, durationSec, playing) => {
+                  if (!videoScrubberSeekingRef.current) {
+                    setLiveVideoProgress({ timeSec, durationSec, playing });
+                  }
+                  if (!playing && durationSec > 0 && timeSec >= durationSec - 0.2) {
+                    setSlideVideoState((prev) =>
+                      prev.playing ? { ...prev, playing: false } : prev
+                    );
+                  }
+                }}
                 liveState={(() => {
                   const previewState: LiveState =
                     liveItem?.type === 'song' && liveItem?.lyricsMode === 'timed'
@@ -5620,6 +5738,101 @@ export const OperatorConsole: React.FC = () => {
                 }
               />
             </div>
+            {liveSlideVideos.length > 0 && (() => {
+              const primaryVid = liveSlideVideos[0];
+              const isYouTube = primaryVid.videoKind === 'youtube';
+              const isMuted = Boolean(slideVideoState.muted ?? primaryVid.videoMuted);
+              return (
+                <div className="mt-2 flex flex-col gap-1.5 rounded-[9px] border border-subtle bg-panel-elevated px-2.5 py-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="min-w-0 flex-1 truncate text-[0.72rem] font-bold text-text-secondary">
+                      {primaryVid.name || (isYouTube ? 'YouTube Video' : 'Slide Video')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSlideVideoState((prev) => ({
+                          ...prev,
+                          playing: !prev.playing,
+                          commandSeq: prev.commandSeq + 1,
+                          action: !prev.playing ? 'play' : 'pause'
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 rounded-[7px] border border-accent bg-blue-500/18 px-2 py-1 text-[0.72rem] font-bold text-blue-700 transition-colors hover:bg-blue-500/28 dark:text-blue-300"
+                    >
+                      {slideVideoState.playing ? <Pause size={12} /> : <Play size={12} />}
+                      {slideVideoState.playing ? 'Pause' : 'Play'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSlideVideoState((prev) => ({
+                          ...prev,
+                          playing: true,
+                          seekTimeSec: primaryVid.videoStartSec ?? 0,
+                          commandSeq: prev.commandSeq + 1,
+                          action: 'restart'
+                        }))
+                      }
+                      title="Restart live video"
+                      className={miniIconBtnCls(false)}
+                    >
+                      <RotateCcw size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSlideVideoState((prev) => ({
+                          ...prev,
+                          muted: !isMuted,
+                          commandSeq: prev.commandSeq + 1,
+                          action: 'mute'
+                        }))
+                      }
+                      title={isMuted ? 'Unmute Main Screen video' : 'Mute Main Screen video'}
+                      className={miniIconBtnCls(isMuted)}
+                    >
+                      {isMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                    </button>
+                  </div>
+                  {!isYouTube && liveVideoProgress.durationSec > 0 && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="range"
+                        min={0}
+                        max={Math.max(1, liveVideoProgress.durationSec)}
+                        step={0.25}
+                        value={Math.min(liveVideoProgress.timeSec, liveVideoProgress.durationSec)}
+                        onPointerDown={() => {
+                          videoScrubberSeekingRef.current = true;
+                        }}
+                        onPointerUp={() => {
+                          videoScrubberSeekingRef.current = false;
+                        }}
+                        onBlur={() => {
+                          videoScrubberSeekingRef.current = false;
+                        }}
+                        onChange={(e) => {
+                          const nextSec = Number(e.target.value);
+                          setLiveVideoProgress((prev) => ({ ...prev, timeSec: nextSec }));
+                          setSlideVideoState((prev) => ({
+                            ...prev,
+                            seekTimeSec: nextSec,
+                            commandSeq: prev.commandSeq + 1,
+                            action: 'seek'
+                          }));
+                        }}
+                        className="min-w-0 flex-1"
+                      />
+                      <span className="shrink-0 text-[0.68rem] tabular-nums text-text-muted">
+                        {formatTimestamp(liveVideoProgress.timeSec) || '0:00'} /{' '}
+                        {formatTimestamp(liveVideoProgress.durationSec) || '0:00'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Quick Settings */}
@@ -5675,6 +5888,36 @@ export const OperatorConsole: React.FC = () => {
                       value={overflowConfig.verseMaxFontSize ?? selectedItem.verseMaxFontSize ?? 72}
                       onChange={(e) =>
                         updateOverflowFontSizes({ verseMaxFontSize: Number(e.target.value) })
+                      }
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex justify-between text-[0.78rem] font-semibold text-text-secondary">
+                      <span>Android Max Font Size</span>
+                      <div className="flex items-center gap-2">
+                        {androidVerseMaxFontSize !== undefined && (
+                          <button
+                            type="button"
+                            onClick={() => updateAndroidVerseMaxFontSize(undefined)}
+                            className="border-0 bg-transparent p-0 text-[0.68rem] font-semibold text-text-muted hover:text-text-primary"
+                          >
+                            Same as Main
+                          </button>
+                        )}
+                        <span>
+                          {androidVerseMaxFontSize ?? selectedItem.verseMaxFontSize ?? 72}px
+                        </span>
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={44}
+                      max={104}
+                      step={2}
+                      value={androidVerseMaxFontSize ?? selectedItem.verseMaxFontSize ?? 72}
+                      onChange={(e) =>
+                        updateAndroidVerseMaxFontSize(Number(e.target.value))
                       }
                       className="w-full"
                     />
@@ -6662,6 +6905,131 @@ export const OperatorConsole: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              {(() => {
+                const selectedSlideVideos =
+                  selectedItem?.type === 'slide'
+                    ? selectedItem.blocks.flatMap((blk, blkIdx) =>
+                        getBlockVideoElements(blk).map((el) => ({
+                          blockId: blk.id,
+                          blockLabel: blk.label || `Slide ${blkIdx + 1}`,
+                          el
+                        }))
+                      )
+                    : [];
+
+                if (selectedSlideVideos.length === 0) {
+                  return null;
+                }
+
+                const updateSlideVideoElement = (
+                  targetItem: ProgramItem,
+                  blockId: string,
+                  elId: string,
+                  patch: Partial<import('../../shared/types').CanvasElement>
+                ) => {
+                  const updated: ProgramItem = {
+                    ...targetItem,
+                    blocks: targetItem.blocks.map((blk) =>
+                      blk.id !== blockId
+                        ? blk
+                        : {
+                            ...blk,
+                            canvasElements: (blk.canvasElements ?? []).map((el) =>
+                              el.id === elId ? { ...el, ...patch } : el
+                            )
+                          }
+                    )
+                  };
+                  syncItemChange(updated);
+                  if (liveItem?.id === targetItem.id && patch.videoMuted !== undefined) {
+                    setSlideVideoState((prev) => ({
+                      ...prev,
+                      muted: patch.videoMuted,
+                      commandSeq: prev.commandSeq + 1,
+                      action: 'mute'
+                    }));
+                  }
+                };
+
+                return (
+                  <div className="flex flex-col gap-2.5">
+                    {selectedItem && selectedSlideVideos.map(({ blockId, blockLabel, el }) => {
+                      const isYouTube = el.videoKind === 'youtube';
+                      return (
+                        <div
+                          key={`${blockId}-${el.id}`}
+                          className="flex flex-col gap-2 rounded-[10px] border border-subtle bg-panel-elevated p-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[0.75rem] font-bold text-text-secondary">
+                              {el.name || (isYouTube ? 'YouTube Video' : 'Slide Video')}
+                            </span>
+                            <span className="shrink-0 text-[0.68rem] font-medium text-text-muted">
+                              {blockLabel}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSlideVideoElement(selectedItem, blockId, el.id, {
+                                  videoLoop: !el.videoLoop
+                                })
+                              }
+                              className={cn(
+                                'rounded-[7px] border px-2 py-1 text-[0.71rem] font-semibold transition-colors',
+                                el.videoLoop
+                                  ? 'border-accent bg-blue-500/16 text-blue-700 dark:text-blue-300'
+                                  : 'border-subtle bg-app text-text-secondary hover:bg-hover'
+                              )}
+                            >
+                              Loop: {el.videoLoop ? 'On' : 'Off'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSlideVideoElement(selectedItem, blockId, el.id, {
+                                  videoMuted: !el.videoMuted
+                                })
+                              }
+                              className={cn(
+                                'rounded-[7px] border px-2 py-1 text-[0.71rem] font-semibold transition-colors',
+                                el.videoMuted
+                                  ? 'border-amber-500/50 bg-amber-500/16 text-amber-700 dark:text-amber-300'
+                                  : 'border-subtle bg-app text-text-secondary hover:bg-hover'
+                              )}
+                            >
+                              {el.videoMuted ? 'Muted' : 'Sound On'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSlideVideoElement(selectedItem, blockId, el.id, {
+                                  videoShowControls: !el.videoShowControls
+                                })
+                              }
+                              className={cn(
+                                'rounded-[7px] border px-2 py-1 text-[0.71rem] font-semibold transition-colors',
+                                el.videoShowControls
+                                  ? 'border-accent bg-blue-500/16 text-blue-700 dark:text-blue-300'
+                                  : 'border-subtle bg-app text-text-secondary hover:bg-hover'
+                              )}
+                            >
+                              Controls: {el.videoShowControls ? 'On' : 'Off'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    <p className="m-0 text-[0.7rem] leading-[1.4] text-text-muted">
+                      Videos start paused when projected live. Press Play below the Live Monitor to start playback. YouTube embeds choose resolution automatically (turn on Controls to use YouTube&apos;s built-in gear menu).
+                    </p>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </aside>
@@ -7004,6 +7372,7 @@ export const OperatorConsole: React.FC = () => {
                             effectiveAttentionSlide.themeBackground ||
                             'radial-gradient(circle at center, #272013 0%, #090d16 100%)'
                           }
+                          backgroundEffect={block.backgroundEffect}
                         />
                       </div>
                     ) : (
@@ -7012,6 +7381,7 @@ export const OperatorConsole: React.FC = () => {
                         style={{ aspectRatio: mainScreenAspectRatio }}
                       >
                         <ScaledMainScreenPreview
+                          videoMode="thumbnail"
                           liveState={{
                             ...liveState,
                             override: 'showAttention',

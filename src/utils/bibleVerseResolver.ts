@@ -10,6 +10,16 @@ export function notifyBibleSettingsChanged() {
 }
 
 /**
+ * The last Bible layout chosen in either the Bible tab settings or the
+ * Inspector's verse quick-settings (both write `uecfi_bible_layout`).
+ * Returns undefined when no valid layout has been saved yet.
+ */
+export function readSavedBibleLayout(): BibleLayoutMode | undefined {
+  const saved = localStorage.getItem(BIBLE_LAYOUT_KEY);
+  return saved === 'primary' || saved === 'secondary' || saved === 'stacked' ? saved : undefined;
+}
+
+/**
  * Re-resolves a `verse` ProgramItem against the currently selected Primary/Secondary Bibles
  * when `item.followActiveBible !== false` and blocks carry `verseRef` coordinates.
  * Falls back to the existing embedded block snapshot if no Bibles are imported or a ref is missing.
@@ -27,11 +37,7 @@ export function resolveVerseItemWithActiveBibles(
 
   const savedPrimary = localStorage.getItem(PRIMARY_BIBLE_KEY) || '';
   const savedSecondary = localStorage.getItem(SECONDARY_BIBLE_KEY) ?? '';
-  const savedLayout = localStorage.getItem(BIBLE_LAYOUT_KEY);
-  const layout: BibleLayoutMode =
-    savedLayout === 'primary' || savedLayout === 'secondary' || savedLayout === 'stacked'
-      ? savedLayout
-      : 'stacked';
+  const layout: BibleLayoutMode = readSavedBibleLayout() ?? 'stacked';
 
   const primaryBible =
     (savedPrimary ? bibles.find((b) => b.id === savedPrimary) : undefined) ?? bibles[0];

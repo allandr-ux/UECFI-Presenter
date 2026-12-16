@@ -237,10 +237,20 @@ export type LineCapStyle =
   | 'diamondFilled'
   | 'bar';
 
+export type CanvasVideoKind = 'file' | 'youtube';
+
+export interface LiveVideoControlState {
+  playing: boolean;
+  muted?: boolean;
+  seekTimeSec?: number;
+  commandSeq: number;
+  action?: 'play' | 'pause' | 'restart' | 'seek' | 'mute';
+}
+
 export interface CanvasElement {
   id: string;
   name?: string; // Optional human-readable layer name (e.g. icon name, stock tags, or image filename)
-  kind: 'text' | 'shape' | 'image' | 'divider' | 'participantWidget' | 'frame' | 'model3d' | 'line';
+  kind: 'text' | 'shape' | 'image' | 'divider' | 'participantWidget' | 'frame' | 'model3d' | 'line' | 'video';
   groupId?: string;
   shapeType?: ShapeVariant;
   frameShape?: FrameVariant;
@@ -298,6 +308,15 @@ export interface CanvasElement {
   linePoints?: Array<{ x: number; y: number }>; // Intermediate curving handles (% of stage) for multi-point curved lines
   imageSrc?: string;
   modelSrc?: string; // Local media URL (.glb) for imported 3D model elements
+  videoKind?: CanvasVideoKind; // 'file' for local/direct video, 'youtube' for YouTube embed
+  videoSrc?: string; // Local media URL (uecfi-media://local/...) or canonical YouTube URL
+  youtubeId?: string; // Extracted 11-char YouTube video ID when videoKind === 'youtube'
+  videoAutoplay?: boolean; // Auto-play when projected live (defaults to true)
+  videoLoop?: boolean; // Loop playback continuously
+  videoMuted?: boolean; // Mute video audio on Main Screen output
+  videoShowControls?: boolean; // Show native/YouTube player controls on Main Screen
+  videoStartSec?: number; // Optional start offset in seconds
+  videoObjectFit?: 'contain' | 'cover'; // Scaling mode for video files ('contain' default)
   cropTop?: number; // Non-destructive top trim fraction (0..1) for image elements
   cropRight?: number; // Non-destructive right trim fraction (0..1) for image elements
   cropBottom?: number; // Non-destructive bottom trim fraction (0..1) for image elements
@@ -341,6 +360,17 @@ export interface CanvasElement {
   widgetStayVisible?: boolean;
 }
 
+export type SlideBackgroundEffectType = 'none' | 'snowfall';
+
+export interface SlideBackgroundEffect {
+  type: SlideBackgroundEffectType;
+  intensity?: number; // 0.4..1.8 density/speed multiplier (default 1)
+  fog?: boolean; // animated drifting fog layers (default true)
+  snowPiles?: boolean; // layered snowdrifts along the bottom edge (default true)
+  pileOnElements?: boolean; // cellular snow simulation that piles up on slide elements
+  snowColor?: string; // optional snow color (default '#ffffff')
+}
+
 export interface SlideBlock {
   id: string;
   label?: string; // e.g., "Verse 1", "Chorus", "John 3:16", "Announcement"
@@ -350,6 +380,7 @@ export interface SlideBlock {
   secondaryLines?: string[]; // Secondary Bible text when dual-Bible is active
   canvasElements?: CanvasElement[]; // Canva-style positioned elements
   background?: string; // Per-slide independent CSS background (overrides item.themeBackground)
+  backgroundEffect?: SlideBackgroundEffect; // Optional animated background effect (e.g. snowfall + fog)
   startTimeSec?: number; // Audio-synced start timestamp in seconds
   lineTimingsSec?: (number | undefined)[]; // Per-line audio timestamps in seconds
   notes?: string;
@@ -459,6 +490,7 @@ export interface LiveState {
   audioVolume?: number;
   bibleLayout: BibleLayoutMode;
   verseMaxFontSize?: number;
+  androidVerseMaxFontSize?: number; // Android app only: overrides verseMaxFontSize on Android viewers
   songMaxFontSize?: number;
   songWrapSmallRatios?: boolean;
   lyricsLeadTimeMs?: number;
@@ -473,6 +505,7 @@ export interface LiveState {
   overflow?: OverflowStageConfig;
   returnAudioActive?: boolean;
   returnAudioMuted?: boolean;
+  slideVideo?: LiveVideoControlState;
   updatedAt: number;
 }
 

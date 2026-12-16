@@ -24,11 +24,14 @@ export type { RemoteCommandMessage };
 const DISCOVERY_PORT = 4851;
 const DISCOVERY_REQUEST = 'UECFI_PRESENTER_DISCOVER';
 const MAX_MEDIA_FILE_BYTES = 50 * 1024 * 1024; // 50 MB
+const MAX_VIDEO_FILE_BYTES = 500 * 1024 * 1024; // 500 MB
 const IMAGE_MEDIA_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.jfif', '.webp', '.gif', '.bmp']);
 const MODEL_MEDIA_EXTENSIONS = new Set(['.glb']);
+const VIDEO_MEDIA_EXTENSIONS = new Set(['.mp4', '.webm', '.mov', '.m4v', '.mkv', '.ogv']);
 const ALLOWED_MEDIA_EXTENSIONS = new Set([
   ...IMAGE_MEDIA_EXTENSIONS,
   ...MODEL_MEDIA_EXTENSIONS,
+  ...VIDEO_MEDIA_EXTENSIONS,
   '.mp3',
   '.wav',
   '.m4a',
@@ -50,6 +53,12 @@ export const MIME_TYPES: Record<string, string> = {
   '.gif': 'image/gif',
   '.bmp': 'image/bmp',
   '.glb': 'model/gltf-binary',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.mkv': 'video/x-matroska',
+  '.ogv': 'video/ogg',
   '.ico': 'image/x-icon',
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
@@ -417,12 +426,13 @@ export class LocalRemoteServer {
     if (!(data instanceof Uint8Array) || data.byteLength === 0) {
       throw new Error('Media file is empty or invalid.');
     }
-    if (data.byteLength > MAX_MEDIA_FILE_BYTES) {
-      throw new Error(`Media file exceeds ${MAX_MEDIA_FILE_BYTES / (1024 * 1024)} MB limit.`);
-    }
     const rawExt = path.extname(String(name ?? '')).toLowerCase().replace(/[^a-z0-9.]/g, '');
     if (!ALLOWED_MEDIA_EXTENSIONS.has(rawExt)) {
       throw new Error(`Unsupported media file type: ${rawExt || '(none)'}`);
+    }
+    const maxBytes = VIDEO_MEDIA_EXTENSIONS.has(rawExt) ? MAX_VIDEO_FILE_BYTES : MAX_MEDIA_FILE_BYTES;
+    if (data.byteLength > maxBytes) {
+      throw new Error(`Media file exceeds ${maxBytes / (1024 * 1024)} MB limit.`);
     }
     // Normalize Windows browser .jfif JPEG files to .jpg for universal browser/Android support
     const ext = rawExt === '.jfif' ? '.jpg' : rawExt;
@@ -455,6 +465,30 @@ export class LocalRemoteServer {
           fileName: entry.name,
           url: `uecfi-media://local/${entry.name}`,
           mtimeMs: stat.mtimeMs
+        });
+      }
+      items.sort((a, b) => b.mtimeMs - a.mtimeMs);
+      return items;
+    } catch {
+      return [];
+    }
+  }
+
+  public listMediaVideos(): Array<{ fileName: string; url: string; mtimeMs: number; size: number }> {
+    try {
+      const entries = fs.readdirSync(this.mediaDir, { withFileTypes: true });
+      const items: Array<{ fileName: string; url: string; mtimeMs: number; size: number }> = [];
+      for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        const ext = path.extname(entry.name).toLowerCase();
+        if (!VIDEO_MEDIA_EXTENSIONS.has(ext)) continue;
+        const fullPath = path.join(this.mediaDir, entry.name);
+        const stat = fs.statSync(fullPath);
+        items.push({
+          fileName: entry.name,
+          url: `uecfi-media://local/${entry.name}`,
+          mtimeMs: stat.mtimeMs,
+          size: stat.size
         });
       }
       items.sort((a, b) => b.mtimeMs - a.mtimeMs);
@@ -1315,7 +1349,8 @@ export class LocalRemoteServer {
               canvasElements: block.canvasElements.map((el) => ({
                 ...el,
                 imageSrc: this.rewriteLocalMediaUrl(el.imageSrc),
-                modelSrc: this.rewriteLocalMediaUrl(el.modelSrc)
+                modelSrc: this.rewriteLocalMediaUrl(el.modelSrc),
+                videoSrc: this.rewriteLocalMediaUrl(el.videoSrc)
               }))
             }
           : {})
@@ -1415,7 +1450,8 @@ export class LocalRemoteServer {
             studioElements: state.participants.studioElements?.map((el) => ({
               ...el,
               imageSrc: this.rewriteLocalMediaUrl(el.imageSrc),
-              modelSrc: this.rewriteLocalMediaUrl(el.modelSrc)
+              modelSrc: this.rewriteLocalMediaUrl(el.modelSrc),
+              videoSrc: this.rewriteLocalMediaUrl(el.videoSrc)
             }))
           }
         : undefined,
@@ -1426,7 +1462,8 @@ export class LocalRemoteServer {
             studioElements: state.overflow.studioElements?.map((el) => ({
               ...el,
               imageSrc: this.rewriteLocalMediaUrl(el.imageSrc),
-              modelSrc: this.rewriteLocalMediaUrl(el.modelSrc)
+              modelSrc: this.rewriteLocalMediaUrl(el.modelSrc),
+              videoSrc: this.rewriteLocalMediaUrl(el.videoSrc)
             }))
           }
         : undefined
@@ -1470,6 +1507,7 @@ export class LocalRemoteServer {
           audioVolume: slimState.audioVolume,
           bibleLayout: slimState.bibleLayout,
           verseMaxFontSize: slimState.verseMaxFontSize,
+          androidVerseMaxFontSize: slimState.androidVerseMaxFontSize ?? null,
           nextItemTitle: slimState.nextItemTitle,
           updatedAt: slimState.updatedAt
         })

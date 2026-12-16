@@ -52,6 +52,7 @@ export interface PresenterAPI {
   onWhitelistChange: (callback: (devices: WhitelistedDevice[]) => void) => () => void;
   saveMediaFile: (name: string, data: Uint8Array) => Promise<{ fileName: string; url: string }>;
   listMediaImages: () => Promise<Array<{ fileName: string; url: string; mtimeMs: number }>>;
+  listMediaVideos?: () => Promise<Array<{ fileName: string; url: string; mtimeMs: number; size: number }>>;
   deleteMediaFile: (fileName: string) => Promise<boolean>;
   getSecret: (key: string) => Promise<string | null>;
   setSecret: (key: string, value: string | null) => Promise<boolean>;

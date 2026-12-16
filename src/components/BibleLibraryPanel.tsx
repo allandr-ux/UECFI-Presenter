@@ -6,7 +6,7 @@ import { parseBibleXml } from '../utils/bibleXmlParser';
 import { readTextFileWithEncoding } from '../utils/textEncoding';
 import { findMatchingBook, smartSearchBooks } from '../utils/bookSearch';
 import { deleteImportedBible, loadImportedBibles, saveImportedBible } from '../utils/bibleStorage';
-import { notifyBibleSettingsChanged } from '../utils/bibleVerseResolver';
+import { notifyBibleSettingsChanged, readSavedBibleLayout } from '../utils/bibleVerseResolver';
 import { cn } from '../utils/cn';
 
 interface BibleLibraryPanelProps {
@@ -128,6 +128,20 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
     notifyBibleSettingsChanged();
   }, [layout]);
 
+  // Keep the layout in sync when it is changed elsewhere (e.g. the Inspector's
+  // verse quick-settings while a verse is live). Without this, the stale state
+  // here would be stamped onto the next chapter/verse built in this panel.
+  useEffect(() => {
+    const syncLayout = () => {
+      const savedLayout = readSavedBibleLayout();
+      if (savedLayout) {
+        setLayout(savedLayout);
+      }
+    };
+    window.addEventListener('uecfi:bible-settings-changed', syncLayout);
+    return () => window.removeEventListener('uecfi:bible-settings-changed', syncLayout);
+  }, []);
+
   useEffect(() => {
     const dialog = modalRef.current;
     if (!dialog) return;
@@ -248,7 +262,11 @@ export const BibleLibraryPanel: React.FC<BibleLibraryPanelProps> = ({
       : null;
 
     const secChapter = secBook?.chapters.find((c) => c.number === targetChapter.number);
-    const effectiveLayout: BibleLayoutMode = secondaryBible ? layout : 'primary';
+    // Read the saved layout fresh so a change made in the Inspector (which also
+    // writes this key) is honored even before the synced state re-renders.
+    const effectiveLayout: BibleLayoutMode = secondaryBible
+      ? (readSavedBibleLayout() ?? layout)
+      : 'primary';
 
     const blocks: SlideBlock[] = targetChapter.verses.map((v) => {
       const secVerse = secChapter?.verses.find((sv) => sv.number === v.number);

@@ -126,6 +126,7 @@ const MainScreenWindowApp: React.FC = () => {
           // Live remote participant audio is played authoritatively by OperatorConsole
           // (matching song audio) so it works whether Main Screen is open or closed with zero double-audio.
           enableParticipantAudio={false}
+          videoMode="live"
         />
       </ScreenErrorBoundary>
     </div>

@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import type { LiveState } from '../../shared/types';
 import { CanvasSlideStage } from './CanvasSlideStage';
+import type { VideoRenderMode } from './CanvasVideoElement';
 import { MainScreenView } from './MainScreenView';
 import { MAIN_ROOM_CAMERA_ID } from '../utils/overflowState';
 import {
@@ -13,6 +14,8 @@ interface ScaledMainScreenPreviewProps {
   liveState: LiveState | null;
   participantStreams?: Map<string, MediaStream>;
   enableParticipantAudio?: boolean;
+  videoMode?: VideoRenderMode;
+  onVideoProgress?: (currentTimeSec: number, durationSec: number, playing: boolean) => void;
 }
 
 const BASE_WIDTH = 1920;
@@ -61,7 +64,9 @@ export function computeVirtualStage(containerWidth: number, containerHeight: num
 export const FittedMainScreenFrame: React.FC<ScaledMainScreenPreviewProps> = ({
   liveState,
   participantStreams,
-  enableParticipantAudio = false
+  enableParticipantAudio = false,
+  videoMode = 'monitor',
+  onVideoProgress
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerSize, setContainerSize] = useState({ width: 384, height: 216 });
@@ -154,7 +159,11 @@ export const FittedMainScreenFrame: React.FC<ScaledMainScreenPreviewProps> = ({
               position: 'relative'
             }}
           >
-            <MainScreenView liveState={liveState} />
+            <MainScreenView
+              liveState={liveState}
+              videoMode={videoMode}
+              onVideoProgress={onVideoProgress}
+            />
           </div>
         </div>
       )}
@@ -186,6 +195,8 @@ export const FittedMainScreenFrame: React.FC<ScaledMainScreenPreviewProps> = ({
               liveParticipant={liveParticipant}
               nameplateStyle={liveState?.participants?.nameplateStyle ?? 'classic'}
               layoutKey={isStudioMode ? 'custom' : 'full'}
+              videoMode={videoMode}
+              liveVideoState={liveState?.slideVideo}
             />
           </div>
         )}
@@ -216,7 +227,11 @@ export const FittedMainScreenFrame: React.FC<ScaledMainScreenPreviewProps> = ({
                 transformOrigin: 'top left'
               }}
             >
-              <MainScreenView liveState={liveState} />
+              <MainScreenView
+                liveState={liveState}
+                videoMode={videoMode}
+                onVideoProgress={onVideoProgress}
+              />
             </div>
           </div>
         )}

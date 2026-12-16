@@ -684,6 +684,11 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
               setSearchQuery(e.target.value);
               if (e.target.value.trim()) setActiveCategory(null);
             }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+              }
+            }}
             placeholder="Search elements"
             className="w-full rounded-[10px] border border-subtle bg-app py-2 pr-7 pl-8 text-[0.82rem] text-text-primary focus:border-accent focus:outline-none"
           />
@@ -1180,6 +1185,11 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
                     setGraphicQuery(e.target.value);
                     void runGraphicSearch(e.target.value);
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                    }
+                  }}
                   placeholder="Filter 9,000+ offline graphics..."
                   className="flex-1 rounded-lg border border-subtle bg-app px-[9px] py-1.5 text-[0.78rem] text-text-primary focus:border-accent focus:outline-none"
                 />
@@ -1375,17 +1385,18 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
             activeCategory === 'vectors' ||
             activeCategory === 'art') && (
             <div className="flex min-h-0 flex-1 flex-col gap-2">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void runPhotoSearch(photoQuery, photoType, 1);
-                }}
-                className="flex gap-1"
-              >
+              <div className="flex gap-1">
                 <input
                   type="text"
                   value={photoQuery}
                   onChange={(e) => setPhotoQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void runPhotoSearch(photoQuery, photoType, 1);
+                    }
+                  }}
                   placeholder={
                     activeCategory === 'vectors'
                       ? 'Search vectors...'
@@ -1395,6 +1406,15 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
                   }
                   className="min-w-0 flex-1 rounded-[7px] border border-subtle bg-app px-2 py-1.5 text-[0.76rem] text-text-primary focus:border-accent focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => void runPhotoSearch(photoQuery, photoType, 1)}
+                  title="Search Pixabay"
+                  aria-label="Search Pixabay"
+                  className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-[7px] border border-subtle bg-panel-elevated px-2 text-text-secondary transition-colors hover:bg-hover hover:text-text-primary"
+                >
+                  <Search size={13} />
+                </button>
                 <select
                   value={photoType}
                   onChange={(e) => {
@@ -1409,7 +1429,7 @@ export const CanvasElementsDrawer: React.FC<CanvasElementsDrawerProps> = ({
                   <option value="illustration">Art</option>
                   <option value="vector">Vector</option>
                 </select>
-              </form>
+              </div>
 
               <div className="flex flex-wrap gap-1">
                 {PHOTO_CHIPS.map((chip) => (

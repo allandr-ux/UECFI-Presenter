@@ -3,6 +3,7 @@ import { Check, CloudDownload, FileText, RefreshCw, Search, Sparkles, X } from '
 import type { ProgramItem } from '../../../shared/types';
 import { cn } from '../../utils/cn';
 import { restoreBundledMediaOnImport } from '../../utils/mediaUpload';
+import { saveBackgroundImagesFromItems } from '../../utils/bgImageStore';
 import {
   downloadCloudFileBytes,
   downloadCloudFileJson,
@@ -91,6 +92,8 @@ export const CloudLibraryContentModal: React.FC<CloudLibraryContentModalProps> =
           audioFileName: it.audioFileName || item.audioFile?.name
         }));
       }
+      // Offer any imported background images in the saved background images picker.
+      await saveBackgroundImagesFromItems(restored);
       onImportLibraryItems(restored);
       setImportedIds((prev) => ({ ...prev, [item.id]: true }));
       setNotice({

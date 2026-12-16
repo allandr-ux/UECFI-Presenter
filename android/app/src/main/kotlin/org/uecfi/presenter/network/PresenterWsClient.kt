@@ -726,6 +726,12 @@ class PresenterWsClient(syncCacheDir: File? = null) {
               val audioVolume = (rootObj["audioVolume"] as? JsonPrimitive)?.floatOrNull ?: curState.audioVolume
               val bibleLayout = (rootObj["bibleLayout"] as? JsonPrimitive)?.content ?: curState.bibleLayout
               val verseMaxFontSize = (rootObj["verseMaxFontSize"] as? JsonPrimitive)?.intOrNull ?: curState.verseMaxFontSize
+              // Explicit null from the server clears the Android override ("Same as Main").
+              val androidVerseMaxFontSize = if ("androidVerseMaxFontSize" in rootObj) {
+                (rootObj["androidVerseMaxFontSize"] as? JsonPrimitive)?.intOrNull
+              } else {
+                curState.androidVerseMaxFontSize
+              }
               val nextItemTitle = (rootObj["nextItemTitle"] as? JsonPrimitive)?.content
 
               val cachedItem = activeItemId?.let { syncCache?.resolveCachedItemModel(it) }
@@ -749,6 +755,7 @@ class PresenterWsClient(syncCacheDir: File? = null) {
                 audioVolume = audioVolume,
                 bibleLayout = bibleLayout,
                 verseMaxFontSize = verseMaxFontSize,
+                androidVerseMaxFontSize = androidVerseMaxFontSize,
                 nextItemTitle = nextItemTitle,
                 updatedAt = updatedAt,
               )
@@ -766,6 +773,11 @@ class PresenterWsClient(syncCacheDir: File? = null) {
                     put("audioVolume", JsonPrimitive(audioVolume))
                     put("bibleLayout", JsonPrimitive(bibleLayout))
                     verseMaxFontSize?.let { put("verseMaxFontSize", JsonPrimitive(it)) }
+                    if (androidVerseMaxFontSize != null) {
+                      put("androidVerseMaxFontSize", JsonPrimitive(androidVerseMaxFontSize))
+                    } else {
+                      remove("androidVerseMaxFontSize")
+                    }
                     put("nextItemTitle", nextItemTitle?.let { JsonPrimitive(it) } ?: JsonNull)
                     put("updatedAt", JsonPrimitive(updatedAt))
                   },

@@ -27,18 +27,22 @@ import {
   Italic,
   Layers,
   LayoutTemplate,
+  Link2,
   List,
   ListOrdered,
   Lock,
   Minus,
   MoreHorizontal,
   Palette,
+  Pause,
+  Play,
   Plus,
   Redo2,
   RefreshCw,
   RotateCw,
   Send,
   SlidersHorizontal,
+  Snowflake,
   Sparkles,
   Square,
   Trash2,
@@ -47,6 +51,9 @@ import {
   Undo2,
   Unlock,
   Upload,
+  Video,
+  Volume2,
+  VolumeX,
   Wand2,
   X
 } from 'lucide-react';
@@ -60,6 +67,7 @@ import type {
   ParticipantStageConfig,
   ProgramItem,
   ShapeVariant,
+  SlideBackgroundEffect,
   SlideBlock,
   StudioBoxRect,
   WidgetIconType
@@ -115,6 +123,17 @@ import {
 } from './CanvasShapeGraphic';
 import { CanvasThreeDModel } from './CanvasThreeDModel';
 import { CanvasThreeDObject, DEFAULT_THREE_D_CONFIG } from './CanvasThreeDObject';
+import { CanvasVideoElement } from './CanvasVideoElement';
+import { ElementSnowOverlay } from './ElementSnowOverlay';
+import { SlideBackgroundEffectLayer } from './SlideBackgroundEffectLayer';
+import {
+  getYouTubeThumbnailUrl,
+  isSupportedVideoFile,
+  parseYouTubeUrl,
+  probeVideoDimensions,
+  validateVideoFile,
+  VIDEO_FILE_ACCEPT
+} from '../utils/videoUtils';
 import {
   createTemplateId,
   dataUrlToBlob,
@@ -129,6 +148,7 @@ import {
   type TemplateCategory
 } from '../utils/templateService';
 import { restoreBundledMediaOnImport } from '../utils/mediaUpload';
+import { saveBackgroundImagesFromCssValues } from '../utils/bgImageStore';
 
 interface SlideBuilderModalProps {
   open: boolean;
@@ -175,6 +195,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
   const bgFileRef = useRef<HTMLInputElement>(null);
   const imgFileRef = useRef<HTMLInputElement>(null);
   const glbFileRef = useRef<HTMLInputElement>(null);
+  const videoFileRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
 
   const [title, setTitle] = useState('');
@@ -240,6 +261,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
     | 'templates'
     | 'elements'
     | 'text'
+    | 'video'
     | 'uploads'
     | 'background'
     | 'layers'
@@ -335,6 +357,15 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
   const [uploadedImages, setUploadedImages] = useState<
     Array<{ fileName: string; url: string; mtimeMs: number }>
   >([]);
+  const [uploadedVideos, setUploadedVideos] = useState<
+    Array<{ fileName: string; url: string; mtimeMs: number; size: number }>
+  >([]);
+  const [youtubeUrlInput, setYoutubeUrlInput] = useState('');
+  const [youtubeStartInput, setYoutubeStartInput] = useState('');
+  const [youtubeError, setYoutubeError] = useState<string | null>(null);
+  const [videoUploadBusy, setVideoUploadBusy] = useState(false);
+  const [videoUploadError, setVideoUploadError] = useState<string | null>(null);
+  const [previewingVideoElId, setPreviewingVideoElId] = useState<string | null>(null);
 
   const refreshUploadedImages = async () => {
     if (!window.presenterAPI?.listMediaImages) return;
@@ -346,11 +377,26 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
     }
   };
 
+  const refreshUploadedVideos = async () => {
+    if (!window.presenterAPI?.listMediaVideos) return;
+    try {
+      const items = await window.presenterAPI.listMediaVideos();
+      setUploadedVideos(items);
+    } catch {
+      // Ignore if media list unavailable
+    }
+  };
+
   useEffect(() => {
-    if (activeRailTab === 'uploads') {
+    if (activeRailTab === 'uploads' || activeRailTab === 'video') {
       void refreshUploadedImages();
+      void refreshUploadedVideos();
     }
   }, [activeRailTab]);
+
+  useEffect(() => {
+    setPreviewingVideoElId(null);
+  }, [activeSlideIdx, open]);
   const draftIdRef = useRef<string>('');
   const savedTimerRef = useRef<number | null>(null);
 
@@ -694,6 +740,21 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
   const updateActiveSlideBackground = (nextBg: string) => {
     const nextSlides = slidesRef.current.map((s, idx) =>
       idx === activeSlideIdx ? { ...s, background: nextBg } : s
+    );
+    setSlides(nextSlides);
+    pushHistory(nextSlides, bgRef.current);
+  };
+
+  const updateActiveSlideBackgroundEffect = (
+    nextEffect: SlideBackgroundEffect | undefined
+  ) => {
+    const nextSlides = slidesRef.current.map((s, idx) =>
+      idx === activeSlideIdx
+        ? {
+            ...s,
+            backgroundEffect: nextEffect
+          }
+        : s
     );
     setSlides(nextSlides);
     pushHistory(nextSlides, bgRef.current);
@@ -1400,6 +1461,106 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
     };
     updateActiveElements((prev) => [...prev, el]);
     setSelectedElIds([el.id]);
+  };
+
+  const addVideoFileUrlToSlide = async (mediaUrl: string, name = 'Video') => {
+    const { width: natW, height: natH } = await probeVideoDimensions(mediaUrl);
+    const natRatio = natW > 0 && natH > 0 ? natW / natH : 16 / 9;
+    let heightPct = 56;
+    let widthPct = heightPct * natRatio * (9 / 16);
+    if (widthPct > 72) {
+      widthPct = 72;
+      heightPct = widthPct / (natRatio * (9 / 16));
+    }
+    const w = Number(Math.max(12, widthPct).toFixed(2));
+    const h = Number(Math.max(12, heightPct).toFixed(2));
+    const newEl: CanvasElement = {
+      id: `el-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      name,
+      kind: 'video',
+      videoKind: 'file',
+      videoSrc: mediaUrl,
+      videoAutoplay: false,
+      videoLoop: false,
+      videoMuted: false,
+      videoShowControls: false,
+      videoObjectFit: 'contain',
+      x: Number(((100 - w) / 2).toFixed(2)),
+      y: Number(((100 - h) / 2).toFixed(2)),
+      width: w,
+      height: h,
+      zIndex: elements.length + 1,
+      opacity: 1
+    };
+    updateActiveElements((prev) => [...prev, newEl]);
+    setSelectedElId(newEl.id);
+    setEditingTextId(null);
+  };
+
+  const handleVideoUploadFile = async (file: File) => {
+    const errMsg = validateVideoFile(file);
+    if (errMsg) {
+      setVideoUploadError(errMsg);
+      return;
+    }
+    setVideoUploadError(null);
+    setVideoUploadBusy(true);
+    try {
+      const mediaUrl = await saveUserMediaFile(file);
+      void refreshUploadedVideos();
+      const cleanFileName = file.name.replace(/\.[^.]+$/, '').trim();
+      await addVideoFileUrlToSlide(mediaUrl, cleanFileName || 'Video');
+    } catch (err) {
+      setVideoUploadError(err instanceof Error ? err.message : 'Failed to save video file.');
+    } finally {
+      setVideoUploadBusy(false);
+    }
+  };
+
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await handleVideoUploadFile(file);
+  };
+
+  const handleAddYouTubeVideo = () => {
+    const parsed = parseYouTubeUrl(youtubeUrlInput);
+    if (!parsed) {
+      setYoutubeError('Enter a valid YouTube link (e.g. youtube.com/watch?v=... or youtu.be/...).');
+      return;
+    }
+    const manualStart = Number(youtubeStartInput);
+    const startSec =
+      Number.isFinite(manualStart) && manualStart > 0
+        ? Math.floor(manualStart)
+        : parsed.startSec;
+    setYoutubeError(null);
+    const newEl: CanvasElement = {
+      id: `el-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      name: `YouTube (${parsed.videoId})`,
+      kind: 'video',
+      videoKind: 'youtube',
+      videoSrc: parsed.canonicalUrl,
+      youtubeId: parsed.videoId,
+      videoAutoplay: false,
+      videoLoop: false,
+      videoMuted: false,
+      videoShowControls: false,
+      videoStartSec: startSec > 0 ? startSec : undefined,
+      videoObjectFit: 'contain',
+      x: 18,
+      y: 18,
+      width: 64,
+      height: 64,
+      zIndex: elements.length + 1,
+      opacity: 1
+    };
+    updateActiveElements((prev) => [...prev, newEl]);
+    setSelectedElId(newEl.id);
+    setEditingTextId(null);
+    setYoutubeUrlInput('');
+    setYoutubeStartInput('');
   };
 
   const handleBackgroundImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2326,7 +2487,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
           kind: 'uecfi-studio-design',
           version: 1,
           exportedAt: new Date().toISOString(),
-          studioBackground: themeBackground,
+          studioBackground: slides[0]?.background || themeBackground,
           studioPresentationBox: presBox,
           studioParticipantBox: partBox,
           studioElements: slides[0]?.canvasElements ?? []
@@ -2456,7 +2617,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
       studioMode.onSaveStudio({
         layout: 'custom',
         nameplateStyle,
-        studioBackground: themeBackground,
+        studioBackground: slides[0]?.background || themeBackground,
         studioPresentationBox: presBox,
         studioParticipantBox: partBox,
         studioElements: slides[0]?.canvasElements ?? []
@@ -2521,10 +2682,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
         handleCloseWithAutosave();
       }}
     >
-      <form
-        onSubmit={handleSaveDeck}
-        className="flex h-screen w-full flex-col"
-      >
+      <div className="flex h-screen w-full flex-col">
         {/* Canva-Style Top Header Bar */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[linear-gradient(90deg,#1e1b4b_0%,#312e81_45%,#1e293b_100%)] px-4 py-2">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -2642,7 +2800,8 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
               <span>Export</span>
             </button>
             <button
-              type="submit"
+              type="button"
+              onClick={() => handleSaveDeck()}
               className={cn(
                 'cursor-pointer rounded-lg border-0 px-4 py-[7px] text-[0.82rem] font-bold text-white transition-colors duration-150',
                 justSaved ? 'bg-emerald-500' : 'bg-violet-600 hover:bg-violet-500'
@@ -2682,6 +2841,15 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
           className="hidden"
         />
 
+        {/* Hidden local video upload input */}
+        <input
+          ref={videoFileRef}
+          type="file"
+          accept={VIDEO_FILE_ACCEPT}
+          onChange={handleVideoUpload}
+          className="hidden"
+        />
+
         {/* Hidden design JSON import input */}
         <input
           ref={designImportRef}
@@ -2703,6 +2871,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                 { id: 'templates', label: 'Templates', icon: <LayoutTemplate size={18} /> },
                 { id: 'elements', label: 'Elements', icon: <Sparkles size={18} /> },
                 { id: 'text', label: 'Text', icon: <Type size={18} /> },
+                { id: 'video', label: 'Video', icon: <Video size={18} /> },
                 { id: 'uploads', label: 'Uploads', icon: <Upload size={18} /> },
                 { id: 'background', label: 'Background', icon: <Palette size={18} /> },
                 { id: 'layers', label: 'Layers', icon: <Layers size={18} /> }
@@ -3584,6 +3753,136 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                   })()
                 )}
 
+                {activeRailTab === 'video' && (() => {
+                  const parsedPreview = parseYouTubeUrl(youtubeUrlInput);
+                  return (
+                    <>
+                      <div className="flex flex-col gap-2 rounded-[10px] border border-subtle bg-panel-elevated p-2.5">
+                        <span className={SECTION_TITLE_CLS}>YouTube Link</span>
+                        <input
+                          type="url"
+                          value={youtubeUrlInput}
+                          onChange={(e) => {
+                            setYoutubeUrlInput(e.target.value);
+                            if (youtubeError) setYoutubeError(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddYouTubeVideo();
+                            }
+                          }}
+                          placeholder="https://youtube.com/watch?v=... or youtu.be/..."
+                          className={INPUT_CLS}
+                        />
+                        {parsedPreview && (
+                          <div className="overflow-hidden rounded-lg border border-subtle bg-black">
+                            <img
+                              src={getYouTubeThumbnailUrl(parsedPreview.videoId)}
+                              alt="YouTube preview"
+                              className="block aspect-video w-full object-cover"
+                            />
+                          </div>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <label className="flex flex-1 items-center gap-1.5 text-[0.72rem] font-semibold text-text-secondary">
+                            <span>Start (sec)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              value={youtubeStartInput}
+                              onChange={(e) => setYoutubeStartInput(e.target.value)}
+                              placeholder={parsedPreview?.startSec ? String(parsedPreview.startSec) : '0'}
+                              className={cn(INPUT_CLS, 'w-20 py-1 text-[0.76rem]')}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={handleAddYouTubeVideo}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border-0 bg-red-600 px-3 py-1.5 text-[0.78rem] font-bold text-white transition-colors hover:bg-red-500"
+                          >
+                            <Link2 size={13} /> Add YouTube
+                          </button>
+                        </div>
+                        {youtubeError && (
+                          <p className="m-0 text-[0.72rem] text-red-400">{youtubeError}</p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col gap-2">
+                        <span className={SECTION_TITLE_CLS}>Local Video File</span>
+                        <button
+                          type="button"
+                          disabled={videoUploadBusy}
+                          onClick={() => videoFileRef.current?.click()}
+                          className="flex w-full cursor-pointer items-center justify-center gap-[7px] rounded-[10px] border-0 bg-violet-600 p-3 text-[0.84rem] font-bold text-white transition-colors hover:bg-violet-500 disabled:opacity-60"
+                        >
+                          <Upload size={15} />
+                          {videoUploadBusy ? 'Saving Video...' : 'Upload Video File'}
+                        </button>
+                        <p className="m-0 text-[0.7rem] leading-[1.4] text-text-muted">
+                          Supports MP4, WebM, MOV, M4V, MKV, and OGV (up to 500 MB), stored locally for offline playback.
+                        </p>
+                        {videoUploadError && (
+                          <p className="m-0 text-[0.72rem] text-red-400">{videoUploadError}</p>
+                        )}
+                      </div>
+
+                      <div className="mt-1 flex items-center justify-between">
+                        <span className={SECTION_TITLE_CLS}>
+                          Uploaded Videos ({uploadedVideos.length})
+                        </span>
+                      </div>
+                      {uploadedVideos.length === 0 ? (
+                        <p className="m-0 text-[0.72rem] leading-[1.45] text-text-muted">
+                          Uploaded videos will appear here so you can reuse them across slides.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2">
+                          {uploadedVideos.map((item) => (
+                            <div
+                              key={item.fileName}
+                              onClick={() => void addVideoFileUrlToSlide(item.url, 'Uploaded Video')}
+                              title="Click to add video to slide"
+                              className="group relative cursor-pointer overflow-hidden rounded-lg border border-subtle bg-black"
+                            >
+                              <video
+                                src={item.url}
+                                muted
+                                playsInline
+                                preload="metadata"
+                                className="block aspect-video w-full object-cover"
+                              />
+                              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
+                                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/80 text-white">
+                                  <Play size={11} fill="currentColor" />
+                                </span>
+                              </div>
+                              <div className="truncate bg-panel-elevated px-1.5 py-1 text-[0.66rem] font-medium text-text-secondary">
+                                {(item.size / (1024 * 1024)).toFixed(1)} MB
+                              </div>
+                              <button
+                                type="button"
+                                title="Remove from uploads"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void (async () => {
+                                    await window.presenterAPI?.deleteMediaFile?.(item.fileName);
+                                    await refreshUploadedVideos();
+                                  })();
+                                }}
+                                className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border-0 bg-slate-900/78 text-slate-50 opacity-85 hover:opacity-100"
+                              >
+                                <X size={11} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+
                 {activeRailTab === 'uploads' && (
                   <>
                     <button
@@ -3592,6 +3891,21 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                       className="flex w-full cursor-pointer items-center justify-center gap-[7px] rounded-[10px] border-0 bg-violet-600 p-3 text-[0.84rem] font-bold text-white transition-colors hover:bg-violet-500"
                     >
                       <Upload size={15} /> Upload Image File
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => videoFileRef.current?.click()}
+                      className={cn(BTN_CLS, 'w-full border-violet-500/45 p-2.5 text-violet-700 hover:bg-hover dark:text-violet-200')}
+                      title="Upload a local video file (MP4, WebM, MOV, M4V, MKV, OGV)"
+                    >
+                      <Video size={14} /> Upload Video File
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveRailTab('video')}
+                      className={cn(BTN_CLS, 'w-full p-2.5 hover:bg-hover')}
+                    >
+                      <Link2 size={14} /> Add YouTube Video Link
                     </button>
                     <button
                       type="button"
@@ -3692,6 +4006,141 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                         value={activeSlideBg}
                         onSelect={updateActiveSlideBackground}
                       />
+                    </div>
+                    <div className="mt-1 flex flex-col gap-2 rounded-[10px] border border-subtle bg-panel-elevated p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={SECTION_TITLE_CLS}>Background Effects</span>
+                        {activeSlide?.backgroundEffect?.type === 'snowfall' && (
+                          <button
+                            type="button"
+                            onClick={() => updateActiveSlideBackgroundEffect(undefined)}
+                            className="cursor-pointer border-0 bg-transparent p-0 text-[0.68rem] font-semibold text-text-muted hover:text-text-primary"
+                          >
+                            Off
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const isSnow = activeSlide?.backgroundEffect?.type === 'snowfall';
+                          updateActiveSlideBackgroundEffect(
+                            isSnow
+                              ? undefined
+                              : {
+                                  type: 'snowfall',
+                                  intensity: 1,
+                                  fog: true,
+                                  snowPiles: true,
+                                  pileOnElements: true,
+                                  snowColor: '#ffffff'
+                                }
+                          );
+                        }}
+                        className={cn(
+                          'flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[0.76rem] font-bold transition-colors',
+                          activeSlide?.backgroundEffect?.type === 'snowfall'
+                            ? 'border-sky-400 bg-sky-500/20 text-sky-700 dark:text-sky-200'
+                            : 'border-subtle bg-app text-text-primary hover:bg-hover'
+                        )}
+                      >
+                        <Snowflake size={14} />
+                        Snowfall, Snow Piles &amp; Fog
+                      </button>
+                      {activeSlide?.backgroundEffect?.type === 'snowfall' && (() => {
+                        const eff = activeSlide.backgroundEffect;
+                        return (
+                          <div className="flex flex-col gap-2 border-t border-subtle pt-2">
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateActiveSlideBackgroundEffect({
+                                    ...eff,
+                                    pileOnElements: eff.pileOnElements === false
+                                  })
+                                }
+                                className={cn(
+                                  'col-span-2 cursor-pointer rounded-md border px-2 py-1 text-[0.72rem] font-semibold transition-colors',
+                                  eff.pileOnElements !== false
+                                    ? 'border-sky-400/70 bg-sky-500/18 text-sky-700 dark:text-sky-200'
+                                    : 'border-subtle bg-app text-text-secondary'
+                                )}
+                              >
+                                Pile on Text: {eff.pileOnElements !== false ? 'On' : 'Off'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateActiveSlideBackgroundEffect({
+                                    ...eff,
+                                    fog: eff.fog === false
+                                  })
+                                }
+                                className={cn(
+                                  'cursor-pointer rounded-md border px-2 py-1 text-[0.72rem] font-semibold transition-colors',
+                                  eff.fog !== false
+                                    ? 'border-sky-400/70 bg-sky-500/18 text-sky-700 dark:text-sky-200'
+                                    : 'border-subtle bg-app text-text-secondary'
+                                )}
+                              >
+                                Fog: {eff.fog !== false ? 'On' : 'Off'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateActiveSlideBackgroundEffect({
+                                    ...eff,
+                                    snowPiles: eff.snowPiles === false
+                                  })
+                                }
+                                className={cn(
+                                  'cursor-pointer rounded-md border px-2 py-1 text-[0.72rem] font-semibold transition-colors',
+                                  eff.snowPiles !== false
+                                    ? 'border-sky-400/70 bg-sky-500/18 text-sky-700 dark:text-sky-200'
+                                    : 'border-subtle bg-app text-text-secondary'
+                                )}
+                              >
+                                Bottom Piles: {eff.snowPiles !== false ? 'On' : 'Off'}
+                              </button>
+                            </div>
+                            <label className="flex items-center justify-between text-[0.72rem] font-semibold text-text-secondary">
+                              <span>Snow Color</span>
+                              <input
+                                type="color"
+                                value={eff.snowColor || '#ffffff'}
+                                onChange={(e) =>
+                                  updateActiveSlideBackgroundEffect({
+                                    ...eff,
+                                    snowColor: e.target.value
+                                  })
+                                }
+                                className="h-6 w-9 cursor-pointer rounded border border-subtle bg-transparent p-0"
+                              />
+                            </label>
+                            <label className={FIELD_LABEL_CLS}>
+                              <div className="flex justify-between">
+                                <span>Snowfall Intensity</span>
+                                <span>{(eff.intensity ?? 1).toFixed(1)}x</span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0.4}
+                                max={1.8}
+                                step={0.1}
+                                value={eff.intensity ?? 1}
+                                onChange={(e) =>
+                                  updateActiveSlideBackgroundEffect({
+                                    ...eff,
+                                    intensity: Number(e.target.value)
+                                  })
+                                }
+                                className="w-full"
+                              />
+                            </label>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </>
                 )}
@@ -3984,6 +4433,14 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                                         tpl.mediaAssets
                                       );
                                     }
+                                    // Offer the template's background image in the saved background images picker.
+                                    await saveBackgroundImagesFromCssValues(
+                                      [
+                                        restoredSlide.backgroundGradient,
+                                        restoredSlide.backgroundColor
+                                      ],
+                                      tpl.title
+                                    );
                                     const nextBg =
                                       restoredSlide.backgroundGradient ||
                                       restoredSlide.backgroundColor ||
@@ -4088,8 +4545,10 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                                 ? el.text?.split('\n')[0]?.slice(0, 22) || 'Text'
                                 : el.kind === 'image'
                                   ? el.name || 'Image'
-                                  : el.kind === 'model3d'
-                                    ? el.name || '3D Model'
+                                  : el.kind === 'video'
+                                    ? el.name || (el.videoKind === 'youtube' ? 'YouTube Video' : 'Video')
+                                    : el.kind === 'model3d'
+                                      ? el.name || '3D Model'
                                     : el.kind === 'frame'
                                       ? el.name || 'Frame'
                                       : el.kind === 'divider'
@@ -4957,8 +5416,126 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                     </>
                   )}
 
-                  {/* SHARED CONTROLS: FLIP (Image/Shape/Frame), OPACITY, ANIMATE, LAYER ORDER, DUPLICATE, DELETE */}
+                  {/* VIDEO CONTEXTUAL CONTROLS */}
+                  {selectedEl.kind === 'video' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewingVideoElId((prev) =>
+                            prev === selectedEl.id ? null : selectedEl.id
+                          )
+                        }
+                        className={cn(
+                          BTN_CLS,
+                          'px-2.5 py-[5px]',
+                          previewingVideoElId === selectedEl.id
+                            ? 'border-[#8b5cf6] bg-[rgba(124,58,237,0.35)] text-[#ddd6fe]'
+                            : 'border-subtle bg-transparent text-text-primary'
+                        )}
+                        title="Preview video playback on the slide canvas"
+                      >
+                        {previewingVideoElId === selectedEl.id ? <Pause size={13} /> : <Play size={13} />}
+                        {previewingVideoElId === selectedEl.id ? 'Stop Preview' : 'Preview'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateSelectedEl({ videoLoop: !selectedEl.videoLoop })}
+                        className={cn(
+                          BTN_CLS,
+                          'px-2 py-[5px]',
+                          selectedEl.videoLoop
+                            ? 'border-[#a78bfa] bg-[rgba(124,58,237,0.3)] text-[#ddd6fe]'
+                            : 'border-subtle bg-transparent text-text-secondary'
+                        )}
+                        title="Loop video continuously"
+                      >
+                        <RefreshCw size={12} /> Loop
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateSelectedEl({ videoMuted: !selectedEl.videoMuted })}
+                        className={cn(
+                          BTN_CLS,
+                          'px-2 py-[5px]',
+                          selectedEl.videoMuted
+                            ? 'border-amber-500/50 bg-amber-500/18 text-amber-700 dark:text-amber-300'
+                            : 'border-subtle bg-transparent text-text-primary'
+                        )}
+                        title="Mute or unmute video sound on Main Screen"
+                      >
+                        {selectedEl.videoMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                        {selectedEl.videoMuted ? 'Muted' : 'Sound'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSelectedEl({ videoShowControls: !selectedEl.videoShowControls })
+                        }
+                        className={cn(
+                          BTN_CLS,
+                          'px-2 py-[5px]',
+                          selectedEl.videoShowControls
+                            ? 'border-[#a78bfa] bg-[rgba(124,58,237,0.3)] text-[#ddd6fe]'
+                            : 'border-subtle bg-transparent text-text-secondary'
+                        )}
+                        title="Show or hide player controls on Main Screen"
+                      >
+                        Controls: {selectedEl.videoShowControls ? 'On' : 'Off'}
+                      </button>
+                      {selectedEl.videoKind !== 'youtube' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSelectedEl({
+                                videoObjectFit:
+                                  (selectedEl.videoObjectFit ?? 'contain') === 'contain'
+                                    ? 'cover'
+                                    : 'contain'
+                              })
+                            }
+                            className={cn(BTN_CLS, 'px-2 py-[5px]')}
+                            title="Toggle between Fit (contain) and Fill (cover)"
+                          >
+                            Fit: {(selectedEl.videoObjectFit ?? 'contain') === 'cover' ? 'Fill' : 'Fit'}
+                          </button>
+                          <label className="inline-flex items-center gap-[5px] text-[0.73rem] text-text-secondary">
+                            Radius
+                            <input
+                              type="range"
+                              min={0}
+                              max={80}
+                              value={selectedEl.borderRadius ?? 0}
+                              onChange={(e) =>
+                                updateSelectedEl({ borderRadius: Number(e.target.value) })
+                              }
+                              className="w-16"
+                            />
+                          </label>
+                        </>
+                      )}
+                      <label className="inline-flex items-center gap-1 text-[0.73rem] text-text-secondary">
+                        Start
+                        <input
+                          type="number"
+                          min={0}
+                          value={selectedEl.videoStartSec ?? 0}
+                          onChange={(e) => {
+                            const sec = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                            updateSelectedEl({ videoStartSec: sec > 0 ? sec : undefined });
+                          }}
+                          className="h-[26px] w-14 rounded-[6px] border border-subtle bg-app px-1.5 text-center text-[0.76rem] tabular-nums text-text-primary outline-none focus:border-accent"
+                          title="Start playback at this second"
+                        />
+                        <span>s</span>
+                      </label>
+                    </>
+                  )}
+
+                  {/* SHARED CONTROLS: FLIP (Image/Video/Shape/Frame), OPACITY, ANIMATE, LAYER ORDER, DUPLICATE, DELETE */}
                   {(selectedEl.kind === 'image' ||
+                    selectedEl.kind === 'video' ||
                     selectedEl.kind === 'shape' ||
                     selectedEl.kind === 'frame') && (
                     <>
@@ -5677,6 +6254,25 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
             <div
               ref={stageRef}
               onPointerDown={startMarquee}
+              onDragOver={(e) => {
+                const hasFiles = e.dataTransfer.types.includes('Files');
+                if (hasFiles) {
+                  e.preventDefault();
+                }
+              }}
+              onDrop={async (e) => {
+                const file = e.dataTransfer.files?.[0];
+                if (!file) return;
+                e.preventDefault();
+                if (isSupportedVideoFile(file)) {
+                  await handleVideoUploadFile(file);
+                } else if (file.type.startsWith('image/')) {
+                  const mediaUrl = await saveUserMediaFile(file);
+                  void refreshUploadedImages();
+                  const cleanFileName = file.name.replace(/\.[^.]+$/, '').trim();
+                  addImageUrlToSlide(mediaUrl, cleanFileName || 'Image');
+                }
+              }}
               onClick={(e) => e.stopPropagation()}
               style={{
                 width: 'min(calc(100cqw - 48px), calc((100cqh - 25px) * 16 / 9))',
@@ -5728,6 +6324,34 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                   </filter>
                 </defs>
               </svg>
+              {/* Animated Background Effect (Snowfall, Snow Piles, Fog) */}
+              <SlideBackgroundEffectLayer effect={activeSlide?.backgroundEffect} />
+              <ElementSnowOverlay
+                stageRef={stageRef}
+                enabled={
+                  activeSlide?.backgroundEffect?.type === 'snowfall' &&
+                  activeSlide?.backgroundEffect?.pileOnElements !== false
+                }
+                intensity={activeSlide?.backgroundEffect?.intensity}
+                snowColor={activeSlide?.backgroundEffect?.snowColor}
+                rebuildKey={JSON.stringify(
+                  elements.map((el) => [
+                    el.id,
+                    el.x,
+                    el.y,
+                    el.width,
+                    el.height,
+                    el.text,
+                    el.fontSize,
+                    el.fontFamily,
+                    el.fontWeight,
+                    el.shapeType,
+                    el.frameShape,
+                    el.imageSrc
+                  ])
+                )}
+              />
+
               {/* Center Snap Guides */}
               {snapGuide.x !== null && (
                 <div
@@ -6079,6 +6703,8 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                   ) : (
                     <div
                       key={el.id}
+                      data-snow-obstacle={el.kind}
+                      data-snow-shape={el.shapeType || el.frameShape || ''}
                       onPointerDown={(e) => {
                         if (isEditingThisText) {
                           e.stopPropagation();
@@ -7219,6 +7845,14 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                         />
                       )}
 
+                      {el.kind === 'video' && (
+                        <CanvasVideoElement
+                          element={el}
+                          mode="editor"
+                          editorPreviewPlaying={previewingVideoElId === el.id}
+                        />
+                      )}
+
                       {el.kind === 'participantWidget' && (
                         <SpeakerNameplate
                           participant={{
@@ -8027,7 +8661,8 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                       alignItems: 'center',
                       justifyContent: 'center',
                       cursor: 'move',
-                      zIndex: 4,
+                      // Below elements (default zIndex >= 1) so studio elements appear on top by default
+                      zIndex: 0,
                       userSelect: 'none'
                     }}
                   >
@@ -8082,7 +8717,8 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
                       alignItems: 'center',
                       justifyContent: 'center',
                       cursor: 'move',
-                      zIndex: 5,
+                      // Below elements (default zIndex >= 1) so studio elements appear on top by default
+                      zIndex: 0,
                       userSelect: 'none'
                     }}
                   >
@@ -8317,7 +8953,7 @@ export const SlideBuilderModal: React.FC<SlideBuilderModalProps> = ({
             )}
           </div>
         </div>
-      </form>
+      </div>
     </dialog>
     </>
   );

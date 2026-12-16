@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { ProgramItem } from '../../shared/types';
 
 export interface SavedBgImage {
   id: string;
@@ -88,6 +89,80 @@ export async function saveBgImage(name: string, dataUrl: string): Promise<SavedB
   const next = [entry, ...(cachedImages ?? [])];
   notifyListeners(next);
   return entry;
+}
+
+function extractBackgroundImageUrls(css: string | undefined): string[] {
+  if (!css || !css.includes('url(')) return [];
+  const urls: string[] = [];
+  const pattern = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^)]+?))\s*\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(css)) !== null) {
+    const url = (match[1] ?? match[2] ?? match[3] ?? '').trim();
+    // Blob URLs die with the session, so they cannot be saved for later picking.
+    if (url && !url.startsWith('blob:')) {
+      urls.push(url);
+    }
+  }
+  return urls;
+}
+
+function deriveSavedBgName(url: string, fallbackName: string): string {
+  if (!url.startsWith('data:')) {
+    const pathPart = url.split(/[?#]/)[0];
+    const rawName = pathPart.substring(pathPart.lastIndexOf('/') + 1);
+    let fileName = rawName;
+    try {
+      fileName = decodeURIComponent(rawName);
+    } catch {
+      // Keep the raw file name when decoding fails
+    }
+    if (fileName && /\.[a-z0-9]{2,5}$/i.test(fileName)) {
+      return fileName;
+    }
+  }
+  const title = fallbackName.trim();
+  return title ? `${title} background` : 'Imported background';
+}
+
+/**
+ * Saves any background images referenced by the given CSS values (e.g. an imported
+ * slide template's gradient/color) into the saved background images library.
+ */
+export async function saveBackgroundImagesFromCssValues(
+  cssValues: Array<string | undefined>,
+  fallbackName: string
+): Promise<void> {
+  const seen = new Set<string>();
+  for (const css of cssValues) {
+    for (const url of extractBackgroundImageUrls(css)) {
+      if (seen.has(url)) continue;
+      seen.add(url);
+      try {
+        await saveBgImage(deriveSavedBgName(url, fallbackName), url);
+      } catch {
+        // Ignore storage errors for a single background image
+      }
+    }
+  }
+}
+
+/**
+ * Saves background images carried by imported items (item background, stacked verse
+ * background, and per-block backgrounds) into the saved background images library
+ * so they can be picked again from the background picker. Already-saved images
+ * are deduplicated by `saveBgImage`.
+ */
+export async function saveBackgroundImagesFromItems(items: ProgramItem[]): Promise<void> {
+  for (const item of items) {
+    await saveBackgroundImagesFromCssValues(
+      [
+        item.themeBackground,
+        item.verseStackedThemeBackground,
+        ...(item.blocks ?? []).map((block) => block.background)
+      ],
+      item.title
+    );
+  }
 }
 
 export async function deleteSavedBgImage(id: string): Promise<void> {

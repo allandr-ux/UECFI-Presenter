@@ -421,6 +421,10 @@ export const RemoteViewer: React.FC = () => {
           overflow: undefined,
           // Keep song lyrics unwrapped on the Android app even when Wrap Lines is enabled on desktop.
           songWrapSmallRatios: false,
+          // Android-only verse font size override; desktop Main/Overflow are unaffected.
+          ...(liveState.androidVerseMaxFontSize != null
+            ? { verseMaxFontSize: liveState.androidVerseMaxFontSize }
+            : {}),
           activeItem: liveState.activeItem
             ? { ...liveState.activeItem, songWrapSmallRatios: false }
             : liveState.activeItem

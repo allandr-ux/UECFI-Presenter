@@ -9,7 +9,7 @@ export const THEME_PRESETS = [
 ];
 
 export function isAspectRatioLocked(el: CanvasElement): boolean {
-  if (el.kind === 'image' || el.kind === 'participantWidget') return true;
+  if (el.kind === 'image' || el.kind === 'video' || el.kind === 'participantWidget') return true;
   if (el.kind === 'shape') return false;
   if (el.kind === 'frame') {
     const f = el.frameShape ?? 'circle';

@@ -718,6 +718,13 @@ function registerIpcHandlers() {
     return remoteServer.listMediaImages();
   });
 
+  ipcMain.handle('media:listVideos', () => {
+    if (!remoteServer) {
+      return [];
+    }
+    return remoteServer.listMediaVideos();
+  });
+
   ipcMain.handle('media:delete', (_event, fileName: string) => {
     if (!remoteServer) {
       return false;
@@ -1092,6 +1099,7 @@ app.whenReady().then(async () => {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' uecfi-media: uecfi-cloud: data: blob: http://127.0.0.1:* https:",
     "media-src 'self' uecfi-media: uecfi-cloud: blob: mediastream: http://127.0.0.1:* https:",
+    "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     [
       "connect-src 'self'",
@@ -1127,6 +1135,18 @@ app.whenReady().then(async () => {
     systemPreferences.askForMediaAccess('camera').catch(() => {});
     systemPreferences.askForMediaAccess('microphone').catch(() => {});
   }
+
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['https://www.youtube.com/*', 'https://www.youtube-nocookie.com/*'] },
+    (details, callback) => {
+      const requestHeaders = { ...details.requestHeaders };
+      const currentRef = requestHeaders.Referer ?? requestHeaders.referer ?? '';
+      if (!currentRef || currentRef.startsWith('file://')) {
+        requestHeaders.Referer = 'https://remote.uecfi.net/';
+      }
+      callback({ requestHeaders });
+    }
+  );
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     const isRendererDoc =

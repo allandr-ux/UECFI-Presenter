@@ -1,5 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CanvasElement, NameplateStyle } from '../../shared/types';
+import type {
+  CanvasElement,
+  LiveVideoControlState,
+  NameplateStyle,
+  SlideBackgroundEffect
+} from '../../shared/types';
 import { getElementAnimationStyle, getSmokeVector } from '../utils/canvasAnimations';
 import { CanvasFrameGraphic, getCroppedImageStyle } from './CanvasFrameGraphic';
 import { CanvasLineGraphic, STAGE_VIRTUAL_H, STAGE_VIRTUAL_W } from './CanvasLineGraphic';
@@ -9,11 +14,15 @@ import { extractPrimaryFontFamily, FONT_CATALOG } from '../fonts';
 import { ensureFontLoaded } from '../utils/fontLoader';
 import { CanvasThreeDModel } from './CanvasThreeDModel';
 import { CanvasThreeDObject } from './CanvasThreeDObject';
+import { CanvasVideoElement, type VideoRenderMode } from './CanvasVideoElement';
+import { ElementSnowOverlay } from './ElementSnowOverlay';
+import { SlideBackgroundEffectLayer } from './SlideBackgroundEffectLayer';
 import { SpeakerNameplate } from './ParticipantOverlay';
 
 interface CanvasSlideStageProps {
   elements: CanvasElement[];
   background: string;
+  backgroundEffect?: SlideBackgroundEffect;
   liveParticipant?: {
     title?: string;
     name?: string;
@@ -21,6 +30,9 @@ interface CanvasSlideStageProps {
   };
   nameplateStyle?: NameplateStyle;
   layoutKey?: string;
+  videoMode?: VideoRenderMode;
+  liveVideoState?: LiveVideoControlState;
+  onVideoProgress?: (currentTimeSec: number, durationSec: number, playing: boolean) => void;
 }
 
 /**
@@ -30,9 +42,13 @@ interface CanvasSlideStageProps {
 export const CanvasSlideStage: React.FC<CanvasSlideStageProps> = ({
   elements,
   background,
+  backgroundEffect,
   liveParticipant,
   nameplateStyle = 'classic',
-  layoutKey
+  layoutKey,
+  videoMode = 'thumbnail',
+  liveVideoState,
+  onVideoProgress
 }) => {
   const outerRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({ width: 960, height: 540 });
@@ -90,12 +106,16 @@ export const CanvasSlideStage: React.FC<CanvasSlideStageProps> = ({
         overflow: 'hidden'
       }}
     >
+      {/* Animated background effect (Snowfall, Snow Piles, Fog) behind safe-area elements */}
+      <SlideBackgroundEffectLayer effect={backgroundEffect} paused={videoMode === 'thumbnail'} />
+
       {/* Safe Area Stage (16:9 contained inside any display aspect ratio) */}
       <div
         style={{
           width: `${stageSize.width}px`,
           height: `${stageSize.height}px`,
           position: 'relative',
+          zIndex: 1,
           flexShrink: 0
         }}
       >
@@ -164,6 +184,8 @@ export const CanvasSlideStage: React.FC<CanvasSlideStageProps> = ({
           return (
           <div
             key={item.id}
+            data-snow-obstacle={item.kind}
+            data-snow-shape={item.shapeType || item.frameShape || ''}
             style={{
               position: 'absolute',
               left: `${item.x}%`,
@@ -1220,12 +1242,51 @@ export const CanvasSlideStage: React.FC<CanvasSlideStageProps> = ({
                 flipY={item.flipY}
               />
             )}
+
+            {item.kind === 'video' && (
+              <CanvasVideoElement
+                element={item}
+                mode={videoMode}
+                liveVideoState={liveVideoState}
+                onVideoProgress={onVideoProgress}
+              />
+            )}
             </div>
             </div>
           </div>
           );
         })}
       </div>
+
+      {/* Snow simulation spans the full display, not just the 16:9 safe area, so
+          flakes start at the very top of taller/narrower screens (the safe area
+          is vertically centered with letterbox bands above/below). Text
+          obstacles inside the safe area are still found via the outer element. */}
+      <ElementSnowOverlay
+        stageRef={outerRef}
+        enabled={
+          backgroundEffect?.type === 'snowfall' && backgroundEffect?.pileOnElements !== false
+        }
+        paused={videoMode === 'thumbnail'}
+        intensity={backgroundEffect?.intensity}
+        snowColor={backgroundEffect?.snowColor}
+        rebuildKey={JSON.stringify(
+          sorted.map((el) => [
+            el.id,
+            el.x,
+            el.y,
+            el.width,
+            el.height,
+            el.text,
+            el.fontSize,
+            el.fontFamily,
+            el.fontWeight,
+            el.shapeType,
+            el.frameShape,
+            el.imageSrc
+          ])
+        )}
+      />
     </div>
   );
 };

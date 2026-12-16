@@ -3,12 +3,15 @@ import type { LiveState } from '../../shared/types';
 import { useTerminology } from '../hooks/useTerminology';
 import { AutoFitText } from './AutoFitText';
 import { CanvasSlideStage } from './CanvasSlideStage';
+import type { VideoRenderMode } from './CanvasVideoElement';
 import { TimedLyricsScroller } from './TimedLyricsScroller';
 import { findActiveTimedLineIndex, flattenSongTimedLines, getLyricsLeadTimeSec } from '../utils/timedLyrics';
 
 interface MainScreenViewProps {
   liveState: LiveState | null;
   compact?: boolean;
+  videoMode?: VideoRenderMode;
+  onVideoProgress?: (currentTimeSec: number, durationSec: number, playing: boolean) => void;
 }
 
 /**
@@ -30,7 +33,12 @@ function parseVerseDisplay(label?: string): { reference: string; verseNumber: st
  * Renders the congregation-facing Main Screen output.
  * Supports Slide Mode, Teleprompter Mode, Clear Text, Blackout, and Show Logo.
  */
-export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compact = false }) => {
+export const MainScreenView: React.FC<MainScreenViewProps> = ({
+  liveState,
+  compact = false,
+  videoMode = 'monitor',
+  onVideoProgress
+}) => {
   const t = useTerminology();
 
   if (!liveState || liveState.override === 'blackout') {
@@ -66,6 +74,10 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
         <CanvasSlideStage
           elements={activeAttentionBlock.canvasElements}
           background={attentionBg}
+          backgroundEffect={activeAttentionBlock.backgroundEffect}
+          videoMode={videoMode}
+          liveVideoState={liveState.slideVideo}
+          onVideoProgress={onVideoProgress}
         />
       );
     }
@@ -122,6 +134,10 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
         <CanvasSlideStage
           elements={customLogoBlock.canvasElements}
           background={logoBackground}
+          backgroundEffect={customLogoBlock.backgroundEffect}
+          videoMode={videoMode}
+          liveVideoState={liveState.slideVideo}
+          onVideoProgress={onVideoProgress}
         />
       );
     }
@@ -203,6 +219,10 @@ export const MainScreenView: React.FC<MainScreenViewProps> = ({ liveState, compa
       <CanvasSlideStage
         elements={activeBlock.canvasElements}
         background={background}
+        backgroundEffect={activeBlock.backgroundEffect}
+        videoMode={videoMode}
+        liveVideoState={liveState.slideVideo}
+        onVideoProgress={onVideoProgress}
       />
     );
   }

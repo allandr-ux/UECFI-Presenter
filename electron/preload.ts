@@ -85,6 +85,8 @@ contextBridge.exposeInMainWorld('presenterAPI', {
     ipcRenderer.invoke('media:save', { name, data }),
   listMediaImages: (): Promise<Array<{ fileName: string; url: string; mtimeMs: number }>> =>
     ipcRenderer.invoke('media:listImages'),
+  listMediaVideos: (): Promise<Array<{ fileName: string; url: string; mtimeMs: number; size: number }>> =>
+    ipcRenderer.invoke('media:listVideos'),
   deleteMediaFile: (fileName: string): Promise<boolean> =>
     ipcRenderer.invoke('media:delete', fileName),
   getSecret: (key: string): Promise<string | null> =>

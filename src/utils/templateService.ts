@@ -487,11 +487,23 @@ export function generateSlideThumbnailDataUrl(
             ctx.fillText(line.slice(0, 42), textX, y + 2 + idx * (scaledFontSize * 1.15), Math.max(10, w - 4));
           });
         }
-      } else if (el.kind === 'image' || el.kind === 'frame') {
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+      } else if (el.kind === 'image' || el.kind === 'frame' || el.kind === 'video') {
+        ctx.fillStyle = el.kind === 'video' ? 'rgba(15, 23, 42, 0.78)' : 'rgba(148, 163, 184, 0.25)';
         ctx.fillRect(x, y, w, h);
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
         ctx.strokeRect(x, y, w, h);
+        if (el.kind === 'video') {
+          const cx = x + w / 2;
+          const cy = y + h / 2;
+          const r = Math.max(4, Math.min(w, h) * 0.16);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+          ctx.beginPath();
+          ctx.moveTo(cx - r * 0.4, cy - r * 0.65);
+          ctx.lineTo(cx + r * 0.75, cy);
+          ctx.lineTo(cx - r * 0.4, cy + r * 0.65);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
 
       ctx.restore();
