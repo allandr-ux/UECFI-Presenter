@@ -252,8 +252,31 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
   const hasAnyAiKey = Boolean(geminiKey.trim() || groqKey.trim());
   const [keyPanelOpen, setKeyPanelOpen] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiElapsedSec, setAiElapsedSec] = useState(0);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiOutcome, setAiOutcome] = useState<GeminiSearchOutcome | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!aiLoading) {
+      setAiElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    setAiElapsedSec(0);
+    const timer = window.setInterval(() => {
+      setAiElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [aiLoading]);
+
+  useEffect(
+    () => () => {
+      aiAbortRef.current?.abort();
+      aiAbortRef.current = null;
+    },
+    []
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -473,6 +496,14 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
     }
   };
 
+  const handleCancelAiSearch = () => {
+    const controller = aiAbortRef.current;
+    aiAbortRef.current = null;
+    controller?.abort();
+    setAiLoading(false);
+    setAiElapsedSec(0);
+  };
+
   const handleAiSearch = async (queryOverride?: string) => {
     const q = (queryOverride ?? rawQuery).trim();
     if (!q) return;
@@ -482,26 +513,43 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
       return;
     }
 
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+
     setAiLoading(true);
     setAiError(null);
     try {
+      // Resolve AI suggestions only against the active Bible(s): the selected
+      // XML filter pill, or otherwise the configured Primary (+ optional Secondary) Bible.
+      const activeBiblesForAi = [activePrimaryBible, activeSecondaryBible].filter(
+        (b): b is BibleVersion => b !== null
+      );
+      const aiTargetBibles = activeBiblesForAi.length > 0 ? activeBiblesForAi : bibles;
       const outcome = await searchBiblesWithAI(
         geminiKey,
         groqKey,
         q,
-        bibles,
-        bibleFilter === 'all' ? undefined : bibleFilter,
+        aiTargetBibles,
+        undefined,
         {
           primaryProvider,
           geminiModel,
-          groqModel
+          groqModel,
+          signal: controller.signal
         }
       );
+      if (aiAbortRef.current !== controller) return;
       setAiOutcome(outcome);
     } catch (err) {
+      if (aiAbortRef.current !== controller) return;
+      if (controller.signal.aborted) return;
       setAiError(err instanceof Error ? err.message : 'AI search failed.');
     } finally {
-      setAiLoading(false);
+      if (aiAbortRef.current === controller) {
+        aiAbortRef.current = null;
+        setAiLoading(false);
+      }
     }
   };
 
@@ -692,8 +740,20 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
             className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] border border-amber-400/55 bg-amber-500/16 px-3.5 py-2.5 text-[0.82rem] font-bold text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-500/24 disabled:opacity-50"
           >
             <Sparkles size={14} />
-            {aiLoading ? 'Searching AI...' : 'Ask AI'}
+            {aiLoading ? `Searching AI… ${aiElapsedSec}s` : 'Ask AI'}
           </button>
+
+          {aiLoading && (
+            <button
+              type="button"
+              onClick={handleCancelAiSearch}
+              title="Cancel AI search"
+              className="inline-flex shrink-0 items-center gap-1 rounded-[10px] border border-subtle bg-panel-elevated px-3 py-2.5 text-[0.8rem] font-semibold text-text-primary transition-colors hover:bg-hover"
+            >
+              <X size={13} />
+              Cancel
+            </button>
+          )}
 
           <button
             type="button"
@@ -778,7 +838,7 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
                   {sugg.book} {sugg.chapter}:{sugg.verseStart}
                   {sugg.verseEnd > sugg.verseStart ? `-${sugg.verseEnd}` : ''}
                 </strong>{' '}
-                — {sugg.reason} <span className="text-text-muted">(not in loaded XMLs)</span>
+                — {sugg.reason} <span className="text-text-muted">(not in active Bibles)</span>
               </div>
             ))}
           </div>
@@ -821,15 +881,27 @@ export const BibleSearchPanel: React.FC<BibleSearchPanelProps> = ({
             <div className="text-[0.88rem] text-text-muted">
               No literal matches found for "{debouncedQuery}" in loaded Bibles.
             </div>
-            <button
-              type="button"
-              onClick={() => handleAiSearch()}
-              disabled={aiLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/55 bg-amber-500/16 px-3.5 py-[7px] text-[0.8rem] font-bold text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-500/24 disabled:opacity-50"
-            >
-              <Sparkles size={14} />
-              {aiLoading ? 'Searching with AI...' : 'Find with AI'}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleAiSearch()}
+                disabled={aiLoading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/55 bg-amber-500/16 px-3.5 py-[7px] text-[0.8rem] font-bold text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-500/24 disabled:opacity-50"
+              >
+                <Sparkles size={14} />
+                {aiLoading ? `Searching with AI… ${aiElapsedSec}s` : 'Find with AI'}
+              </button>
+              {aiLoading && (
+                <button
+                  type="button"
+                  onClick={handleCancelAiSearch}
+                  className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-panel-elevated px-3 py-[7px] text-[0.8rem] font-semibold text-text-primary transition-colors hover:bg-hover"
+                >
+                  <X size={13} />
+                  Cancel
+                </button>
+              )}
+            </div>
           </div>
         ) : results.length > 0 ? (
           <>
