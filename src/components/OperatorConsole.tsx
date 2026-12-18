@@ -29,9 +29,10 @@ import {
   GripVertical,
   Image as ImageIcon,
   LayoutTemplate,
-  Link2,
   ListMusic,
   Loader2,
+  Lock,
+  LockOpen,
   Maximize2,
   MessageSquare,
   Mic,
@@ -57,7 +58,6 @@ import {
   Sun,
   Trash2,
   Tv,
-  Unlink,
   Upload,
   UserCheck,
   UserMinus,
@@ -157,6 +157,20 @@ import {
 } from "./operator/operatorUtils";
 import { OperatorChatDrawer } from "./operator/OperatorChatDrawer";
 
+/** Main and Overflow always share one Full/Studio layout, persisted under the main studio key. */
+function readSavedSharedStageLayout(): 'full' | 'custom' {
+  try {
+    const saved = localStorage.getItem('uecfi_studio_layout_v1');
+    if (saved) {
+      const parsed = JSON.parse(saved) as { layout?: string };
+      if (parsed.layout === 'full' || parsed.layout === 'custom') return parsed.layout;
+    }
+  } catch {
+    // Ignore malformed saved layout
+  }
+  return 'custom';
+}
+
 export const OperatorConsole: React.FC = () => {
   const t = useTerminology();
   const [programs, setPrograms] = useState<PersistedProgramRef[]>(() => [
@@ -213,9 +227,9 @@ export const OperatorConsole: React.FC = () => {
   } = useThemePreference();
   const [overflowScreenOpen, setOverflowScreenOpen] = useState(false);
   const [liveMonitorTarget, setLiveMonitorTarget] = useState<'main' | 'overflow'>('main');
-  const [layoutsLinked, setLayoutsLinked] = useState<boolean>(() => {
+  const [layoutLocked, setLayoutLocked] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('uecfi_layouts_linked_v1') === 'true';
+      return localStorage.getItem('uecfi_layout_locked_v1') === 'true';
     } catch {
       return false;
     }
@@ -317,7 +331,7 @@ export const OperatorConsole: React.FC = () => {
             parsed.feedSource === 'camera' || parsed.feedSource === 'remote'
               ? parsed.feedSource
               : 'auto',
-          layout: parsed.layout === 'full' ? 'full' : 'custom',
+          layout: readSavedSharedStageLayout(),
           fullCropSides: parsed.fullCropSides !== false,
           verseMaxFontSize:
             typeof parsed.verseMaxFontSize === 'number' ? parsed.verseMaxFontSize : undefined,
@@ -332,7 +346,7 @@ export const OperatorConsole: React.FC = () => {
     } catch {
       // Ignore malformed saved overflow layout
     }
-    return { enabled: false, layout: 'custom', fullCropSides: true };
+    return { enabled: false, layout: readSavedSharedStageLayout(), fullCropSides: true };
   });
   // Android-only verse font size override (undefined = follow Main). Persisted
   // separately from per-item/overflow sizes so desktop screens are unaffected.
@@ -353,7 +367,7 @@ export const OperatorConsole: React.FC = () => {
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<ParticipantStageConfig>;
         return {
-          layout: parsed.layout === 'full' ? 'full' : 'custom',
+          layout: readSavedSharedStageLayout(),
           liveParticipantIds: [],
           showNameplate: parsed.showNameplate !== false,
           nameplateStyle: parsed.nameplateStyle ?? 'classic',
@@ -391,8 +405,11 @@ export const OperatorConsole: React.FC = () => {
   const operatorStreamsRef = useRef<Map<string, MediaStream>>(new Map());
   const bridgeSubscriptionsRef = useRef<Map<string, Set<string>>>(new Map());
   const overflowAngleStreamsRef = useRef<Map<string, MediaStream>>(new Map());
-  const autoSwitchedMainRef = useRef(false);
-  const autoSwitchedOverflowRef = useRef(false);
+  const autoSwitchedLayoutRef = useRef(false);
+  const layoutLockedRef = useRef(layoutLocked);
+  layoutLockedRef.current = layoutLocked;
+  const stageLayoutRef = useRef(participantStageConfig.layout);
+  stageLayoutRef.current = participantStageConfig.layout;
   const hasLiveMainGuestRef = useRef(false);
   hasLiveMainGuestRef.current = participantStageConfig.liveParticipantIds.length > 0;
   const overflowEnabledRef = useRef(false);
@@ -2293,28 +2310,14 @@ export const OperatorConsole: React.FC = () => {
     action();
   };
 
-  // Clicking a card in Content Grid triggers presentation (pushes to Live)
-  const autoSwitchFullToStudio = useCallback(() => {
-    setParticipantStageConfig((prev) => {
-      const hasActiveFeed = prev.liveParticipantIds.length > 0 || overflowEnabledRef.current;
-      if (!hasActiveFeed || prev.layout !== 'full') return prev;
-      autoSwitchedMainRef.current = true;
-      const updated: ParticipantStageConfig = { ...prev, layout: 'custom' };
-      try {
-        localStorage.setItem(
-          'uecfi_studio_layout_v1',
-          JSON.stringify({ ...updated, liveParticipantIds: undefined })
-        );
-      } catch {
-        // Ignore storage quota errors
-      }
-      return updated;
-    });
+  // Main and Overflow always share the same Full/Studio layout.
+  // `markAuto` records that the change came from presenting content so it can
+  // be restored to Full when Clear Text is toggled on.
+  const applySharedLayout = useCallback((layout: 'full' | 'custom', markAuto = false) => {
+    autoSwitchedLayoutRef.current = markAuto;
+    stageLayoutRef.current = layout;
     setOverflowConfig((prev) => {
-      const hasOverflowFeed = prev.enabled || hasLiveMainGuestRef.current;
-      if (!hasOverflowFeed || prev.layout !== 'full') return prev;
-      autoSwitchedOverflowRef.current = true;
-      const updated: OverflowStageConfig = { ...prev, layout: 'custom' };
+      const updated: OverflowStageConfig = { ...prev, layout };
       try {
         localStorage.setItem(
           'uecfi_overflow_layout_v1',
@@ -2325,42 +2328,33 @@ export const OperatorConsole: React.FC = () => {
       }
       return updated;
     });
+    setParticipantStageConfig((prev) => {
+      const updated: ParticipantStageConfig = { ...prev, layout };
+      try {
+        localStorage.setItem(
+          'uecfi_studio_layout_v1',
+          JSON.stringify({ ...updated, liveParticipantIds: undefined })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+      return updated;
+    });
   }, []);
 
+  // Clicking a card in Content Grid triggers presentation (pushes to Live)
+  const autoSwitchFullToStudio = useCallback(() => {
+    if (layoutLockedRef.current) return;
+    const hasActiveFeed = hasLiveMainGuestRef.current || overflowEnabledRef.current;
+    if (!hasActiveFeed || stageLayoutRef.current !== 'full') return;
+    applySharedLayout('custom', true);
+  }, [applySharedLayout]);
+
   const restoreAutoSwitchedFull = useCallback(() => {
-    if (autoSwitchedMainRef.current) {
-      autoSwitchedMainRef.current = false;
-      setParticipantStageConfig((prev) => {
-        if (prev.layout !== 'custom') return prev;
-        const updated: ParticipantStageConfig = { ...prev, layout: 'full' };
-        try {
-          localStorage.setItem(
-            'uecfi_studio_layout_v1',
-            JSON.stringify({ ...updated, liveParticipantIds: undefined })
-          );
-        } catch {
-          // Ignore storage quota errors
-        }
-        return updated;
-      });
-    }
-    if (autoSwitchedOverflowRef.current) {
-      autoSwitchedOverflowRef.current = false;
-      setOverflowConfig((prev) => {
-        if (prev.layout !== 'custom') return prev;
-        const updated: OverflowStageConfig = { ...prev, layout: 'full' };
-        try {
-          localStorage.setItem(
-            'uecfi_overflow_layout_v1',
-            JSON.stringify({ ...updated, enabled: false })
-          );
-        } catch {
-          // Ignore storage quota errors
-        }
-        return updated;
-      });
-    }
-  }, []);
+    if (layoutLockedRef.current) return;
+    if (!autoSwitchedLayoutRef.current) return;
+    applySharedLayout('full');
+  }, [applySharedLayout]);
 
   const handleSelectBlock = (index: number) => {
     if (!selectedItem) return;
@@ -3237,6 +3231,7 @@ export const OperatorConsole: React.FC = () => {
       setActiveBlockIndex(startBlockIndex);
       setHighlightedVerseBlockIndex(null);
       setOverride('none');
+      autoSwitchFullToStudio();
     });
   };
 
@@ -5521,22 +5516,21 @@ export const OperatorConsole: React.FC = () => {
             onTogglePreviewCameras={() => setPreviewCamerasOn((prev) => !prev)}
             onUpdateOverflowConfig={(next) => {
               if (next.layout !== undefined) {
-                autoSwitchedOverflowRef.current = false;
-                if (layoutsLinked) {
-                  autoSwitchedMainRef.current = false;
-                  setParticipantStageConfig((prev) => {
-                    const updated = { ...prev, layout: next.layout! };
-                    try {
-                      localStorage.setItem(
-                        'uecfi_studio_layout_v1',
-                        JSON.stringify({ ...updated, liveParticipantIds: undefined })
-                      );
-                    } catch {
-                      // Ignore storage quota errors
-                    }
-                    return updated;
-                  });
-                }
+                autoSwitchedLayoutRef.current = false;
+                const nextLayout = next.layout;
+                stageLayoutRef.current = nextLayout;
+                setParticipantStageConfig((prev) => {
+                  const updated = { ...prev, layout: nextLayout };
+                  try {
+                    localStorage.setItem(
+                      'uecfi_studio_layout_v1',
+                      JSON.stringify({ ...updated, liveParticipantIds: undefined })
+                    );
+                  } catch {
+                    // Ignore storage quota errors
+                  }
+                  return updated;
+                });
               }
               setOverflowConfig((prev) => {
                 const updated = { ...prev, ...next };
@@ -5604,41 +5598,22 @@ export const OperatorConsole: React.FC = () => {
             </div>
 
             {(() => {
-              const activeLayout =
-                liveMonitorTarget === 'overflow'
-                  ? overflowConfig.layout
-                  : participantStageConfig.layout;
-              const setTargetLayout = (layout: 'full' | 'custom', forceBoth = false) => {
-                const applyBoth = forceBoth || layoutsLinked;
-                if (applyBoth || liveMonitorTarget === 'overflow') {
-                  autoSwitchedOverflowRef.current = false;
-                  setOverflowConfig((prev) => {
-                    const updated = { ...prev, layout };
-                    try {
-                      localStorage.setItem(
-                        'uecfi_overflow_layout_v1',
-                        JSON.stringify({ ...updated, enabled: false })
-                      );
-                    } catch {
-                      // Ignore storage quota errors
-                    }
-                    return updated;
-                  });
+              const activeLayout = participantStageConfig.layout;
+              const setTargetLayout = (layout: 'full' | 'custom') => {
+                applySharedLayout(layout);
+              };
+              const toggleLayoutLock = () => {
+                const nextLocked = !layoutLocked;
+                if (nextLocked) {
+                  // Locking pins the current layout as a manual choice.
+                  autoSwitchedLayoutRef.current = false;
                 }
-                if (applyBoth || liveMonitorTarget !== 'overflow') {
-                  autoSwitchedMainRef.current = false;
-                  setParticipantStageConfig((prev) => {
-                    const updated = { ...prev, layout };
-                    try {
-                      localStorage.setItem(
-                        'uecfi_studio_layout_v1',
-                        JSON.stringify({ ...updated, liveParticipantIds: undefined })
-                      );
-                    } catch {
-                      // Ignore storage quota errors
-                    }
-                    return updated;
-                  });
+                layoutLockedRef.current = nextLocked;
+                setLayoutLocked(nextLocked);
+                try {
+                  localStorage.setItem('uecfi_layout_locked_v1', String(nextLocked));
+                } catch {
+                  // Ignore storage quota errors
                 }
               };
 
@@ -5646,37 +5621,27 @@ export const OperatorConsole: React.FC = () => {
                 <div className="inline-flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => {
-                      const nextLinked = !layoutsLinked;
-                      setLayoutsLinked(nextLinked);
-                      try {
-                        localStorage.setItem('uecfi_layouts_linked_v1', String(nextLinked));
-                      } catch {
-                        // Ignore storage quota errors
-                      }
-                      if (nextLinked) {
-                        setTargetLayout(activeLayout, true);
-                      }
-                    }}
+                    onClick={toggleLayoutLock}
+                    aria-pressed={layoutLocked}
                     title={
-                      layoutsLinked
-                        ? 'Layouts linked: Full/Studio controls both Main and Overflow together (click to unlink)'
-                        : 'Link Main & Overflow layouts together'
+                      layoutLocked
+                        ? 'Layout locked: presenting items will not change the selected Full/Studio layout (click to unlock)'
+                        : 'Lock selected layout so presenting items will not change it automatically'
                     }
                     className={cn(
                       'inline-flex items-center justify-center rounded-md border border-subtle px-1.5 py-1 transition-colors',
-                      layoutsLinked
-                        ? 'bg-sky-400/20 text-sky-700 dark:text-sky-300'
+                      layoutLocked
+                        ? 'bg-amber-400/20 text-amber-700 dark:text-amber-300'
                         : 'bg-transparent text-text-muted hover:bg-hover'
                     )}
                   >
-                    {layoutsLinked ? <Link2 size={12} /> : <Unlink size={12} />}
+                    {layoutLocked ? <Lock size={12} /> : <LockOpen size={12} />}
                   </button>
                   <div className="inline-flex rounded-[7px] border border-subtle bg-app p-0.5">
                     <button
                       type="button"
                       onClick={() => setTargetLayout('full')}
-                      title="Full Layout"
+                      title="Full Layout (Main & Overflow)"
                       className={cn(
                         'inline-flex items-center gap-1 rounded-[5px] border-0 px-[7px] py-[3px] text-[0.7rem] font-semibold transition-colors',
                         activeLayout === 'full'
@@ -5689,7 +5654,7 @@ export const OperatorConsole: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setTargetLayout('custom')}
-                      title="Studio Layout"
+                      title="Studio Layout (Main & Overflow)"
                       className={cn(
                         'inline-flex items-center gap-1 rounded-[5px] border-0 px-[7px] py-[3px] text-[0.7rem] font-semibold transition-colors',
                         activeLayout === 'custom'
@@ -7060,10 +7025,13 @@ export const OperatorConsole: React.FC = () => {
           studioElements: overflowConfig.studioElements
         }}
         onSave={(next) => {
+          const nextLayout: 'full' | 'custom' = next.layout === 'full' ? 'full' : 'custom';
+          autoSwitchedLayoutRef.current = false;
+          stageLayoutRef.current = nextLayout;
           setOverflowConfig((prev) => {
             const updated: OverflowStageConfig = {
               ...prev,
-              layout: next.layout === 'full' ? 'full' : 'custom',
+              layout: nextLayout,
               studioBackground: next.studioBackground,
               studioPresentationBox: next.studioPresentationBox,
               studioParticipantBox: next.studioParticipantBox,
@@ -7073,6 +7041,19 @@ export const OperatorConsole: React.FC = () => {
               localStorage.setItem(
                 'uecfi_overflow_layout_v1',
                 JSON.stringify({ ...updated, enabled: false })
+              );
+            } catch {
+              // Ignore storage quota errors
+            }
+            return updated;
+          });
+          setParticipantStageConfig((prev) => {
+            if (prev.layout === nextLayout) return prev;
+            const updated: ParticipantStageConfig = { ...prev, layout: nextLayout };
+            try {
+              localStorage.setItem(
+                'uecfi_studio_layout_v1',
+                JSON.stringify({ ...updated, liveParticipantIds: undefined })
               );
             } catch {
               // Ignore storage quota errors
@@ -7194,6 +7175,11 @@ export const OperatorConsole: React.FC = () => {
         onClose={() => setStudioLayoutModalOpen(false)}
         stageConfig={participantStageConfig}
         onSave={(next) => {
+          const nextLayout = next.layout;
+          if (nextLayout !== undefined) {
+            autoSwitchedLayoutRef.current = false;
+            stageLayoutRef.current = nextLayout;
+          }
           setParticipantStageConfig((prev) => {
             const updated = { ...prev, ...next };
             try {
@@ -7206,6 +7192,21 @@ export const OperatorConsole: React.FC = () => {
             }
             return updated;
           });
+          if (nextLayout !== undefined) {
+            setOverflowConfig((prev) => {
+              if (prev.layout === nextLayout) return prev;
+              const updated: OverflowStageConfig = { ...prev, layout: nextLayout };
+              try {
+                localStorage.setItem(
+                  'uecfi_overflow_layout_v1',
+                  JSON.stringify({ ...updated, enabled: false })
+                );
+              } catch {
+                // Ignore storage quota errors
+              }
+              return updated;
+            });
+          }
         }}
       />
 
